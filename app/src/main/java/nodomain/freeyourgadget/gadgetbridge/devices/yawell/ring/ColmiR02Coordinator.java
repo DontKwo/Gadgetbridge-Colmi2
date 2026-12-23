@@ -31,7 +31,17 @@ public class ColmiR02Coordinator extends AbstractYawellRingCoordinator {
 
     @Override
     protected Pattern getSupportedDeviceName() {
-        return Pattern.compile("R02_.*");
+        return Pattern.compile("^(?:R02_.*|COLMI\\s+R02_.*|COLMI\\s+Ring\\s+2(?:[ _-].*)?)$", Pattern.CASE_INSENSITIVE);
+    }
+
+    @Override
+    public boolean supportsTemperatureMeasurement(@NonNull final GBDevice device) {
+        return YawellRingCapabilities.supportsTemperature(device);
+    }
+
+    @Override
+    public boolean supportsContinuousTemperature(@NonNull final GBDevice device) {
+        return YawellRingCapabilities.supportsTemperature(device);
     }
 
     @Override

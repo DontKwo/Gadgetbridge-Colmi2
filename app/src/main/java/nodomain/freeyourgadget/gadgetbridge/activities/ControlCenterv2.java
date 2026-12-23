@@ -61,8 +61,10 @@ import com.google.android.material.bottomnavigation.BottomNavigationView;
 import com.google.android.material.color.MaterialColors;
 import com.google.android.material.navigation.NavigationView;
 
+import android.bluetooth.BluetoothAdapter;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import nodomain.freeyourgadget.gadgetbridge.devices.yawell.ring.YawellRingSyncPrefs;
 
 import java.io.Serializable;
 import java.util.ArrayList;
@@ -593,6 +595,43 @@ public class ControlCenterv2 extends AppCompatActivity
             isLanguageInvalid = false;
             isLayoutInvalid = false;
             recreate();
+        }
+        autoConnectPendingDevicesOnResume();
+    }
+
+    private long lastResumeAutoConnectMs = 0L;
+
+    private void autoConnectPendingDevicesOnResume() {
+        final long now = SystemClock.elapsedRealtime();
+        if (now - lastResumeAutoConnectMs < 3000L) {
+            return;
+        }
+        final BluetoothAdapter adapter = BluetoothAdapter.getDefaultAdapter();
+        if (adapter == null || !adapter.isEnabled()) {
+            return;
+        }
+        final GBPrefs prefs = GBApplication.getPrefs();
+        final List<GBDevice> devices = GBApplication.app().getDeviceManager().getDevices();
+        boolean triggered = false;
+        for (final GBDevice device : devices) {
+            if (!device.getDeviceCoordinator().isConnectable()) {
+                continue;
+            }
+            if (!prefs.getAutoReconnect(device)) {
+                continue;
+            }
+            if (YawellRingSyncPrefs.isIntervalSyncEnabled(device)) {
+                continue;
+            }
+            final GBDevice.State state = device.getState();
+            if (state == GBDevice.State.NOT_CONNECTED || state == GBDevice.State.WAITING_FOR_RECONNECT) {
+                LOG.info("Triggering auto-connect on resume for {} (state={})", device.getAddress(), state);
+                GBApplication.deviceService(device).connect();
+                triggered = true;
+            }
+        }
+        if (triggered) {
+            lastResumeAutoConnectMs = now;
         }
     }
 

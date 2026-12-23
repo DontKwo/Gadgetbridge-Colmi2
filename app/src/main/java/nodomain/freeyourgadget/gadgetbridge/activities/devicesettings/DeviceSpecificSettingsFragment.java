@@ -70,6 +70,8 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.mobeta.android.dslv.DragSortListPreference;
 
 import org.apache.commons.lang3.ArrayUtils;
+import nodomain.freeyourgadget.gadgetbridge.devices.yawell.ring.YawellRingSyncPrefs;
+import nodomain.freeyourgadget.gadgetbridge.service.devices.yawell.ring.ColmiIntervalSyncScheduler;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -1745,6 +1747,41 @@ public class DeviceSpecificSettingsFragment extends AbstractPreferenceFragment i
         if (deviceCardQuickControls != null) {
             deviceCardQuickControls.setOnPreferenceClickListener(preference -> {
                 DeviceCardItemsActivity.start(requireContext(), device, DeviceCardLayout.QUICK_CONTROLS);
+                return true;
+            });
+        }
+
+        final Preference colmiIntervalEnabled = findPreference(YawellRingSyncPrefs.PREF_INTERVAL_SYNC_ENABLED);
+        if (colmiIntervalEnabled != null) {
+            colmiIntervalEnabled.setOnPreferenceChangeListener((preference, newValue) -> {
+                if (Boolean.TRUE.equals(newValue)) {
+                    ColmiIntervalSyncScheduler.schedule(
+                            requireContext(),
+                            device.getAddress(),
+                            YawellRingSyncPrefs.getIntervalSyncMinutes(device)
+                    );
+                } else {
+                    ColmiIntervalSyncScheduler.cancel(requireContext(), device.getAddress());
+                }
+                LocalBroadcastManager.getInstance(requireContext()).sendBroadcast(new Intent(DeviceManager.ACTION_REFRESH_DEVICELIST));
+                return true;
+            });
+        }
+
+        final Preference colmiIntervalMinutes = findPreference(YawellRingSyncPrefs.PREF_INTERVAL_SYNC_MINUTES);
+        if (colmiIntervalMinutes != null) {
+            colmiIntervalMinutes.setOnPreferenceChangeListener((preference, newValue) -> {
+                if (YawellRingSyncPrefs.isIntervalSyncEnabled(device)) {
+                    int mins = 60;
+                    if (newValue != null) {
+                        try {
+                            mins = Math.max(15, Integer.parseInt(newValue.toString()));
+                        } catch (NumberFormatException ignored) {
+                        }
+                    }
+                    ColmiIntervalSyncScheduler.schedule(requireContext(), device.getAddress(), mins);
+                }
+                LocalBroadcastManager.getInstance(requireContext()).sendBroadcast(new Intent(DeviceManager.ACTION_REFRESH_DEVICELIST));
                 return true;
             });
         }

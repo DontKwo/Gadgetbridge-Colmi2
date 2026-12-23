@@ -325,8 +325,16 @@ public final class BtLEQueue implements Thread.UncaughtExceptionHandler {
                 LOG.warn("connect: ignored, state is {}", state);
                 return false;
             } else if (mBluetoothGatt != null) {
-                LOG.warn("connect: ignored, mBluetoothGatt isn't null");
-                return false;
+                if (!state.equalsOrHigherThan(State.CONNECTED)) {
+                    LOG.warn("connect: cleaning up stale mBluetoothGatt while state is {}", state);
+                    final BluetoothGatt staleGatt = mBluetoothGatt;
+                    mBluetoothGatt = null;
+                    staleGatt.disconnect();
+                    staleGatt.close();
+                } else {
+                    LOG.warn("connect: ignored, mBluetoothGatt isn't null");
+                    return false;
+                }
             } else if (mDisposed.get()) {
                 LOG.error("connect: queue has already been disposed");
                 String message = mContext.getString(R.string.error_queue_is_dead);
@@ -355,13 +363,21 @@ public final class BtLEQueue implements Thread.UncaughtExceptionHandler {
         final String connectionAddress = getConnectionAddress();
         LOG.info("connectImp: Attempting to connect to {} at {} ({})", mGbDevice.getAddress(), connectionAddress, mGbDevice.getName());
         final boolean lowPower = GBApplication.getDevicePrefs(mGbDevice).getConnectionPriorityLowPower();
+        final long connectTimeoutMs = lowPower
+                ? 45000L
+                : Math.max(5000L, mGbDevice.getDeviceCoordinator().getGattConnectTimeoutMs(mGbDevice));
         // 30 seconds: the longest allowed ATT transaction timeout
         // 32 seconds: the longest allowed BLE connection timeout for an established  connection (supervision timeout)
         // => wait a few more seconds for establishing a new connection
         mGattConnectTimeoutHandler.postDelayed(() -> {
-            LOG.warn("connectImp: Timed out connecting to GATT for {} ({})", mGbDevice.getAddress(), mGbDevice.getName());
-            handleDisconnected(0x93 /* BluetoothGatt.GATT_CONNECTION_TIMEOUT */);
-        }, lowPower ? 45000L : 5000L);
+            synchronized (mGattMonitor) {
+                if (mGbDevice.getState() == State.CONNECTING) {
+                    LOG.warn("connectImp: Timed out connecting to GATT after {}ms for {} ({})",
+                            connectTimeoutMs, mGbDevice.getAddress(), mGbDevice.getName());
+                    handleDisconnected(0x93 /* BluetoothGatt.GATT_CONNECTION_TIMEOUT */);
+                }
+            }
+        }, connectTimeoutMs);
 
         mBluetoothAdapter.cancelDiscovery();
         BluetoothDevice remoteDevice = mBluetoothAdapter.getRemoteDevice(connectionAddress);

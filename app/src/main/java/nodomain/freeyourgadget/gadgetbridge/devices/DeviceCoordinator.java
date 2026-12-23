@@ -1352,6 +1352,13 @@ public interface DeviceCoordinator {
     int getReconnectionDelay();
 
     /**
+     * @return GATT connect attempt timeout in ms before considering the attempt timed out.
+     */
+    default long getGattConnectTimeoutMs(@NonNull final GBDevice device) {
+        return 5000L;
+    }
+
+    /**
      * Returns whether the device supports changing bluetooth connection priority.
      * @return
      */

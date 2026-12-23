@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="colmi_pref_auto_sync_title">Sync all data on connect</string>
+    <string name="colmi_pref_auto_sync_summary">Automatically fetch activity, heart rate, SpO2, stress, sleep, HRV, and temperature whenever the ring connects</string>
+    <string name="colmi_pref_interval_sync_enabled_title">Interval mode (connect, sync, disconnect)</string>
+    <string name="colmi_pref_interval_sync_enabled_summary">Periodically connect via Android WorkManager, sync data, and disconnect to save battery. Respects Android Doze and 15-minute minimum periodic interval.</string>
+    <string name="colmi_pref_interval_sync_minutes_title">Interval sync frequency</string>
+    <string name="colmi_pref_interval_sync_retry_title">Retry attempts on failed interval sync</string>
+    <string name="colmi_pref_last_sync_title">Last successful sync</string>
+    <string name="colmi_pref_manual_sync_now_title">Sync now</string>
+    <string name="colmi_pref_manual_sync_now_summary">Manually fetch all ring data right now</string>
+    <string name="colmi_pref_capabilities_title">Detected ring capabilities</string>
+    <string name="colmi_pref_allow_temp_probe_title">Probe temperature history</string>
+    <string name="colmi_pref_allow_temp_probe_summary">Query 0x25 skin temperature data during sync even if firmware capability flags omit it</string>
+
+    <string-array name="colmi_interval_sync_entries">
+        <item>Every 15 minutes (Android min)</item>
+        <item>Every 30 minutes</item>
+        <item>Every 1 hour</item>
+        <item>Every 2 hours</item>
+        <item>Every 4 hours</item>
+        <item>Every 6 hours</item>
+        <item>Every 12 hours</item>
+        <item>Every 24 hours</item>
+    </string-array>
+    <string-array name="colmi_interval_sync_values" translatable="false">
+        <item>15</item>
+        <item>30</item>
+        <item>60</item>
+        <item>120</item>
+        <item>240</item>
+        <item>360</item>
+        <item>720</item>
+        <item>1440</item>
+    </string-array>
+</resources>

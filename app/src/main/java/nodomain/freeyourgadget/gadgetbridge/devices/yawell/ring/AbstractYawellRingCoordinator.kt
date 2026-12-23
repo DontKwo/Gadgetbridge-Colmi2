@@ -16,7 +16,10 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>. */
 package nodomain.freeyourgadget.gadgetbridge.devices.yawell.ring
 
+import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import nodomain.freeyourgadget.gadgetbridge.R
+import nodomain.freeyourgadget.gadgetbridge.model.RecordedDataTypes
+import nodomain.freeyourgadget.gadgetbridge.service.devices.yawell.ring.ColmiIntervalSyncScheduler
 import nodomain.freeyourgadget.gadgetbridge.activities.devicesettings.DeviceSpecificSettingsScreen
 import nodomain.freeyourgadget.gadgetbridge.activities.devicesettings.dsl.DeviceSettingsSpec
 import nodomain.freeyourgadget.gadgetbridge.activities.devicesettings.dsl.components.heartrateMeasurementInterval
@@ -253,6 +256,84 @@ abstract class AbstractYawellRingCoordinator : AbstractBLEDeviceCoordinator() {
                 defaultValue = false,
                 visibleWhen = { supportsContinuousTemperature(device) },
             )
+            switchSetting(
+                key = YawellRingCapabilities.PREF_ALLOW_TEMP_PROBE,
+                title = R.string.colmi_pref_allow_temp_probe_title,
+                summary = R.string.colmi_pref_allow_temp_probe_summary,
+                icon = R.drawable.ic_temperature,
+                defaultValue = true,
+                connectedOnly = false,
+            )
+        }
+        screen(
+            key = DeviceSpecificSettingsScreen.CONNECTION.key,
+            title = R.string.pref_header_connection,
+            icon = R.drawable.ic_mtu,
+        ) {
+            switchSetting(
+                key = YawellRingSyncPrefs.PREF_AUTO_SYNC_ON_CONNECT,
+                title = R.string.colmi_pref_auto_sync_title,
+                summary = R.string.colmi_pref_auto_sync_summary,
+                icon = R.drawable.ic_sync,
+                defaultValue = true,
+                connectedOnly = false,
+            )
+            switchSetting(
+                key = YawellRingSyncPrefs.PREF_INTERVAL_SYNC_ENABLED,
+                title = R.string.colmi_pref_interval_sync_enabled_title,
+                summary = R.string.colmi_pref_interval_sync_enabled_summary,
+                icon = R.drawable.ic_sync_alt,
+                defaultValue = false,
+                connectedOnly = false,
+            )
+            list(
+                key = YawellRingSyncPrefs.PREF_INTERVAL_SYNC_MINUTES,
+                title = R.string.colmi_pref_interval_sync_minutes_title,
+                icon = R.drawable.ic_timer,
+                dependency = YawellRingSyncPrefs.PREF_INTERVAL_SYNC_ENABLED,
+                defaultValue = "60",
+                entriesRes = R.array.colmi_interval_sync_entries,
+                entryValuesRes = R.array.colmi_interval_sync_values,
+                connectedOnly = false,
+            )
+            seekbar(
+                key = YawellRingSyncPrefs.PREF_INTERVAL_SYNC_RETRY_COUNT,
+                title = R.string.colmi_pref_interval_sync_retry_title,
+                icon = R.drawable.ic_sync_alt,
+                dependency = YawellRingSyncPrefs.PREF_INTERVAL_SYNC_ENABLED,
+                min = 0,
+                max = 5,
+                defaultValue = 2,
+                connectedOnly = false,
+            )
+            info(
+                key = YawellRingSyncPrefs.PREF_LAST_SYNC_INFO,
+                title = R.string.colmi_pref_last_sync_title,
+                icon = R.drawable.ic_calendar_today,
+                summaryProvider = { context, _ -> YawellRingSyncPrefs.formatLastSyncText(context, device) },
+                connectedOnly = false,
+            )
+            action(
+                key = YawellRingSyncPrefs.PREF_MANUAL_SYNC_NOW,
+                title = R.string.colmi_pref_manual_sync_now_title,
+                summary = R.string.colmi_pref_manual_sync_now_summary,
+                icon = R.drawable.ic_sync,
+                connectedOnly = false,
+            ) { _, _ ->
+                if (device.isInitialized) {
+                    GBApplication.deviceService(device).onFetchRecordedData(RecordedDataTypes.TYPE_SYNC)
+                } else {
+                    GBApplication.deviceService(device).connect()
+                }
+                true
+            }
+            info(
+                key = YawellRingSyncPrefs.PREF_CAPABILITIES_SUMMARY,
+                title = R.string.colmi_pref_capabilities_title,
+                icon = R.drawable.ic_device_smartring,
+                summaryProvider = { context, _ -> YawellRingCapabilities.formatCapabilitySummary(context, device) },
+                connectedOnly = false,
+            )
         }
         screen(
             key = DeviceSpecificSettingsScreen.CALLS_AND_NOTIFICATIONS.key,
@@ -323,6 +404,10 @@ abstract class AbstractYawellRingCoordinator : AbstractBLEDeviceCoordinator() {
                 defaultValue = "22:00",
             )
         }
+    }
+
+    override fun getGattConnectTimeoutMs(device: GBDevice): Long {
+        return 15_000L
     }
 
     override fun getLiveActivityFragmentPulseInterval(): Int {

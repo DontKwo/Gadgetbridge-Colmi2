@@ -91,6 +91,10 @@ public class BluetoothNameTest extends TestBase {
             put("L 70", DeviceType.L70);
             put("V73", DeviceType.COLMI_V73); // #5715
             put("R05_9805", DeviceType.YAWELL_R05); // #3896
+            put("R02_1234", DeviceType.COLMI_R02);
+            put("COLMI R02_4E00", DeviceType.COLMI_R02); // #7440
+            put("COLMI Ring 2", DeviceType.COLMI_R02);
+            put("colmi ring 2", DeviceType.COLMI_R02);
             put("Y27_8B07", DeviceType.YAWELL_Y27); // #7049
             put("H59MAX_8502", DeviceType.H59); // #6906
             put("Swiss Peak-BA93", DeviceType.GLORYFIT_SWISS_PEAK); //#6626

@@ -61,8 +61,12 @@ import androidx.core.app.ServiceCompat;
 import androidx.core.content.ContextCompat;
 import androidx.localbroadcastmanager.content.LocalBroadcastManager;
 
+import android.os.SystemClock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import nodomain.freeyourgadget.gadgetbridge.devices.yawell.ring.YawellRingSyncPrefs;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -515,6 +519,10 @@ public class DeviceCommunicationService extends Service implements SharedPrefere
                 LOG.debug("Not reconnecting to {} after restart, auto-reconnect is disabled", device);
                 continue;
             }
+            if (YawellRingSyncPrefs.isIntervalSyncEnabled(device)) {
+                LOG.debug("Not reconnecting to {} after restart, interval sync mode is enabled", device);
+                continue;
+            }
             if (getDeviceStructOrNull(device) != null) {
                 continue;
             }
@@ -705,9 +713,24 @@ public class DeviceCommunicationService extends Service implements SharedPrefere
                     }
 
                     if (deviceSupport.isConnecting()) {
-                        LOG.debug("connectToDevice - {} device support is already isConnecting",
-                                deviceAddress);
-                        continue;
+                        final Long startedAt = connectingSinceElapsedMs.get(deviceAddress);
+                        final long maxConnectingMs = coordinator.getGattConnectTimeoutMs(gbDevice) + 3000L;
+                        final boolean staleConnect = fromExtra && startedAt != null && (SystemClock.elapsedRealtime() - startedAt) > maxConnectingMs;
+                        if (staleConnect) {
+                            LOG.warn("connectToDevice - {} stuck in CONNECTING for {}ms, resetting DeviceSupport",
+                                    deviceAddress, SystemClock.elapsedRealtime() - startedAt);
+                            try {
+                                deviceSupport.dispose();
+                            } catch (final Exception e) {
+                                LOG.warn("connectToDevice - {} error disposing stale support", deviceAddress, e);
+                            }
+                            registeredStruct.setDeviceSupport(null);
+                            deviceSupport = null;
+                        } else {
+                            LOG.debug("connectToDevice - {} device support is already isConnecting",
+                                    deviceAddress);
+                            continue;
+                        }
                     }
                 }
 
@@ -738,6 +761,7 @@ public class DeviceCommunicationService extends Service implements SharedPrefere
 
                 if (deviceSupport != null) {
                     try {
+                        connectingSinceElapsedMs.put(deviceAddress, SystemClock.elapsedRealtime());
                         final boolean connected;
                         if (firstTime) {
                             connected = deviceSupport.connectFirstTime();
@@ -900,6 +924,8 @@ public class DeviceCommunicationService extends Service implements SharedPrefere
         }
         struct.setDeviceSupport(null);
     }
+
+    private final Map<String, Long> connectingSinceElapsedMs = new ConcurrentHashMap<>();
 
     private DeviceStruct getDeviceStructOrNull(@NonNull final GBDevice device) {
         try {

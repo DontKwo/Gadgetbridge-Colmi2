@@ -1634,6 +1634,11 @@ public abstract class AbstractDeviceCoordinator implements DeviceCoordinator {
     }
 
     @Override
+    public long getGattConnectTimeoutMs(@NonNull final GBDevice device) {
+        return 5000L;
+    }
+
+    @Override
     public boolean supportsConnectionPriority() {
         return true;
     }

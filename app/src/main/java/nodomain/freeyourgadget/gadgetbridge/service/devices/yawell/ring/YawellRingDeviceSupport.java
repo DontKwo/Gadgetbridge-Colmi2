@@ -28,6 +28,12 @@ import android.os.Looper;
 
 import androidx.annotation.NonNull;
 
+import android.content.Intent;
+import androidx.localbroadcastmanager.content.LocalBroadcastManager;
+import nodomain.freeyourgadget.gadgetbridge.devices.yawell.ring.YawellRingCapabilities;
+import nodomain.freeyourgadget.gadgetbridge.devices.yawell.ring.YawellRingSyncPrefs;
+import nodomain.freeyourgadget.gadgetbridge.model.GenericItem;
+import nodomain.freeyourgadget.gadgetbridge.model.RecordedDataTypes;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -202,6 +208,14 @@ public class YawellRingDeviceSupport extends AbstractBTLESingleDeviceSupport {
         if (getDevice().getDeviceCoordinator().getAlarmSlotCount(getDevice()) > 0) {
             fetchAlarms();
         }
+        if (YawellRingSyncPrefs.isAutoSyncOnConnectEnabled(getDevice())) {
+            backgroundTasksHandler.postDelayed(() -> {
+                if (isInitialized() && !syncInProgress) {
+                    LOG.info("Auto-syncing all recorded data after connect");
+                    onFetchRecordedData(RecordedDataTypes.TYPE_SYNC);
+                }
+            }, 800);
+        }
     }
 
     @Override
@@ -218,6 +232,22 @@ public class YawellRingDeviceSupport extends AbstractBTLESingleDeviceSupport {
             switch (value[0]) {
                 case YawellRingConstants.CMD_SET_DATE_TIME:
                     LOG.info("Received set date/time response: {}", StringUtils.bytesToHex(value));
+                    YawellRingCapabilities.Snapshot snapshot = YawellRingCapabilities.parseSetDateTimeResponse(value);
+                    if (snapshot != null) {
+                        YawellRingCapabilities.saveCapabilities(getDevice(), snapshot);
+                        getDevice().addDeviceInfo(new GenericItem(
+                                "Ring capabilities",
+                                YawellRingCapabilities.formatCapabilitySummary(getContext(), getDevice())
+                        ));
+                        getDevice().sendDeviceUpdateIntent(getContext());
+                    }
+                    break;
+                case 0x3c:
+                    LOG.info("Received feature flags (0x3c): {}", StringUtils.bytesToHex(value));
+                    YawellRingCapabilities.saveBigDataHrFlag(
+                            getDevice(),
+                            YawellRingCapabilities.parseBigDataHrFlag0x3c(value)
+                    );
                     break;
                 case YawellRingConstants.CMD_BUTTON:
                     LOG.info("Received button packet: {}", StringUtils.bytesToHex(value));
@@ -365,11 +395,7 @@ public class YawellRingDeviceSupport extends AbstractBTLESingleDeviceSupport {
                             daysAgo++;
                             fetchHistoryHRV();
                         } else {
-                            if (getDevice().getDeviceCoordinator().supportsTemperatureMeasurement(getDevice())) {
-                                fetchTemperature();
-                            } else {
-                                fetchRecordedDataFinished();
-                            }
+                            maybeFetchTemperatureOrFinish();
                         }
                     }
                     break;
@@ -458,18 +484,14 @@ public class YawellRingDeviceSupport extends AbstractBTLESingleDeviceSupport {
                     }
                     switch (value[1]) {
                         case YawellRingConstants.BIG_DATA_TYPE_TEMPERATURE:
+                            YawellRingCapabilities.markTemperatureProbeResult(getDevice(), true);
                             YawellRingPacketHandler.historicalTemperature(getDevice(), getContext(), value);
-                            fetchRecordedDataFinished();
+                            fetchRecordedDataFinished(true);
                             break;
                         case YawellRingConstants.BIG_DATA_TYPE_SLEEP:
                             YawellRingPacketHandler.historicalSleep(getDevice(), getContext(), value);
 
                             if (syncInProgress) {
-                                // Signal history sync finished at this point, since older firmwares
-                                // will not send anything back after requesting HRV history.
-                                // Do it before the HRV request, so that request keeps its timeout.
-                                fetchRecordedDataFinished();
-
                                 daysAgo = 0;
                                 fetchHistoryHRV();
                             }
@@ -979,6 +1001,9 @@ public class YawellRingDeviceSupport extends AbstractBTLESingleDeviceSupport {
         }
     }
 
+    private boolean awaitingHrvResponse = false;
+    private boolean awaitingTempProbeResponse = false;
+
     @Override
     public void onFetchRecordedData(int dataTypes) {
         if (syncInProgress) {
@@ -986,19 +1011,46 @@ public class YawellRingDeviceSupport extends AbstractBTLESingleDeviceSupport {
             return;
         }
         syncInProgress = true;
+        awaitingHrvResponse = false;
+        awaitingTempProbeResponse = false;
         GB.updateTransferNotification(getContext().getString(R.string.busy_task_fetch_activity_data), "", true, 0, getContext());
         daysAgo = 0;
         fetchHistoryActivity();
     }
 
-    private void fetchRecordedDataFinished() {
+    private void maybeFetchTemperatureOrFinish() {
+        awaitingHrvResponse = false;
+        if (getDevice().getDeviceCoordinator().supportsTemperatureMeasurement(getDevice())) {
+            awaitingTempProbeResponse = true;
+            fetchTemperature();
+            armSyncTimeoutMs(3000L);
+        } else {
+            fetchRecordedDataFinished(true);
+        }
+    }
+
+    private void fetchRecordedDataFinished(boolean success) {
         syncInProgress = false;
+        awaitingHrvResponse = false;
+        awaitingTempProbeResponse = false;
         backgroundTasksHandler.removeCallbacks(syncTimeoutRunnable);
         GB.updateTransferNotification(null, "", false, 100, getContext());
-        LOG.info("Sync finished!");
+        if (success) {
+            YawellRingSyncPrefs.recordSuccessfulSync(getDevice(), System.currentTimeMillis());
+            getDevice().addDeviceInfo(new GenericItem(
+                    getContext().getString(R.string.colmi_pref_last_sync_title),
+                    YawellRingSyncPrefs.formatLastSyncText(getContext(), getDevice())
+            ));
+        } else {
+            YawellRingSyncPrefs.recordSyncAttemptStatus(getDevice(), "Sync timed out");
+        }
+        LOG.info("Sync finished (success={})!", success);
         getDevice().unsetBusyTask();
         getDevice().sendDeviceUpdateIntent(getContext());
         GB.signalActivityDataFinish(getDevice());
+        Intent doneIntent = new Intent(YawellRingSyncPrefs.ACTION_COLMI_SYNC_FINISHED);
+        doneIntent.putExtra(YawellRingSyncPrefs.EXTRA_SYNC_SUCCESS, success);
+        LocalBroadcastManager.getInstance(getContext()).sendBroadcast(doneIntent);
     }
 
     /**
@@ -1006,16 +1058,32 @@ public class YawellRingDeviceSupport extends AbstractBTLESingleDeviceSupport {
      * ring stops answering in the middle of a sync.
      */
     private void armSyncTimeout() {
+        armSyncTimeoutMs(SYNC_TIMEOUT);
+    }
+
+    private void armSyncTimeoutMs(long timeoutMs) {
         backgroundTasksHandler.removeCallbacks(syncTimeoutRunnable);
-        backgroundTasksHandler.postDelayed(syncTimeoutRunnable, SYNC_TIMEOUT);
+        backgroundTasksHandler.postDelayed(syncTimeoutRunnable, timeoutMs);
     }
 
     private void onSyncTimeout() {
         if (!syncInProgress && !getDevice().isBusy()) {
             return;
         }
+        if (awaitingHrvResponse) {
+            LOG.info("HRV history not answered within probe timeout; continuing to temperature/finish");
+            awaitingHrvResponse = false;
+            getDevice().unsetBusyTask();
+            maybeFetchTemperatureOrFinish();
+            return;
+        }
+        if (awaitingTempProbeResponse) {
+            LOG.info("Temperature history not answered within probe timeout; finishing sync");
+            fetchRecordedDataFinished(true);
+            return;
+        }
         LOG.warn("No answer from the ring during sync (busy with {}), aborting it", getDevice().getBusyTask());
-        fetchRecordedDataFinished();
+        fetchRecordedDataFinished(false);
     }
 
     private void fetchHistoryActivity() {
@@ -1115,7 +1183,8 @@ public class YawellRingDeviceSupport extends AbstractBTLESingleDeviceSupport {
         hrvHistoryRequestBB.putInt(1, daysAgo);
         byte[] hrvHistoryRequest = buildPacket(hrvHistoryRequestBB.array());
         LOG.info("Fetch historical HRV data request sent ({}): {}", formatIso8601(syncingDay), StringUtils.bytesToHex(hrvHistoryRequest));
-        armSyncTimeout();
+        awaitingHrvResponse = true;
+        armSyncTimeoutMs(3000L);
         sendWrite("hrvHistoryRequest", hrvHistoryRequest);
     }
 

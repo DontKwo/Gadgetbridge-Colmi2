@@ -73,6 +73,7 @@ import com.google.android.material.card.MaterialCardView;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.snackbar.Snackbar;
 
+import nodomain.freeyourgadget.gadgetbridge.devices.yawell.ring.YawellRingSyncPrefs;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -365,7 +366,14 @@ public class GBDeviceAdapterv2 extends ListAdapter<GBDevice, GBDeviceAdapterv2.V
         if (device.isBusy()) {
             holder.deviceStatusLabel.setText(device.getBusyTask());
         } else {
-            holder.deviceStatusLabel.setText(device.getStateString(context));
+            String stateText = device.getStateString(context);
+            if (coordinator.getDeviceKind(device) == DeviceCoordinator.DeviceKind.RING) {
+                String syncSuffix = YawellRingSyncPrefs.formatCompactSyncSuffix(context, device);
+                if (!syncSuffix.isEmpty()) {
+                    stateText = stateText + " · " + syncSuffix;
+                }
+            }
+            holder.deviceStatusLabel.setText(stateText);
         }
         DeviceStatusDot.apply(holder.deviceStatusDot, device);
 

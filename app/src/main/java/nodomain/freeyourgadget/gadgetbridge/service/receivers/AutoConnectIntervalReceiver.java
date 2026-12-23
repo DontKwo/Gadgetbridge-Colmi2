@@ -83,20 +83,24 @@ public class AutoConnectIntervalReceiver extends BroadcastReceiver {
                 }
             }
 
-            if (allDevicesInitialized) {
-                LOG.info("will reset connection delay, all devices are initialized!");
+            if (allDevicesInitialized || !scheduleAutoConnect) {
+                LOG.info("will reset connection delay (allInitialized={}, waitingForReconnect={})",
+                        allDevicesInitialized, scheduleAutoConnect);
+                cancelScheduledReconnect();
                 mDelay = Integer.MAX_VALUE;
                 mBackingOff = false;
                 return;
             }
-            if (scheduleAutoConnect && !mScheduled) {
+            if (!mScheduled) {
                 scheduleReconnect();
             }
         } else if (action.equals("GB_RECONNECT")) {
             mScheduled = false;
             final BluetoothAdapter adapter = BluetoothAdapter.getDefaultAdapter();
             if (adapter == null || !adapter.isEnabled()) {
-                LOG.info("Bluetooth adapter is disabled - not re-connecting");
+                LOG.info("Bluetooth adapter is disabled - resetting backoff and skipping reconnect");
+                mBackingOff = false;
+                mDelay = Integer.MAX_VALUE;
                 return;
             }
             for (GBDevice device : devices) {
@@ -121,7 +125,12 @@ public class AutoConnectIntervalReceiver extends BroadcastReceiver {
         AlarmManager am = (AlarmManager) (GBApplication.getContext().getSystemService(Context.ALARM_SERVICE));
         Intent intent = new Intent("GB_RECONNECT");
         intent.setPackage(BuildConfig.APPLICATION_ID);
-        PendingIntent pendingIntent = PendingIntent.getBroadcast(GBApplication.getContext(), 0, intent, PendingIntent.FLAG_IMMUTABLE);
+        PendingIntent pendingIntent = PendingIntent.getBroadcast(
+                GBApplication.getContext(),
+                0,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+        );
         am.setAndAllowWhileIdle(
                 AlarmManager.RTC_WAKEUP,
                 Calendar.getInstance().
@@ -129,6 +138,23 @@ public class AutoConnectIntervalReceiver extends BroadcastReceiver {
                 pendingIntent
         );
         mScheduled = true;
+    }
+
+    private void cancelScheduledReconnect() {
+        AlarmManager am = (AlarmManager) (GBApplication.getContext().getSystemService(Context.ALARM_SERVICE));
+        Intent intent = new Intent("GB_RECONNECT");
+        intent.setPackage(BuildConfig.APPLICATION_ID);
+        PendingIntent pendingIntent = PendingIntent.getBroadcast(
+                GBApplication.getContext(),
+                0,
+                intent,
+                PendingIntent.FLAG_NO_CREATE | PendingIntent.FLAG_IMMUTABLE
+        );
+        if (pendingIntent != null && am != null) {
+            am.cancel(pendingIntent);
+            pendingIntent.cancel();
+        }
+        mScheduled = false;
     }
 
     public void destroy() {
