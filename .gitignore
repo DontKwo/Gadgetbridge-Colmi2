@@ -83,3 +83,14 @@ __pycache__/
 
 # Kotlin LSP
 kls_database.db
+
+# Privacy: never commit user health exports, Bluetooth captures, or logs
+*.db
+*.sqlite
+*.sqlite3
+*.zip
+*.snoop
+btsnoop*
+logcat*.txt
+*health_export*
+*mac_address*

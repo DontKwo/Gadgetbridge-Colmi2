@@ -139,6 +139,12 @@ android {
             versionNameSuffix = "-banglejs"
             buildConfigField("boolean", "INTERNET_ACCESS", "true")
         }
+
+        create("colmi2") {
+            dimension = "device_type"
+            applicationId = "nodomain.freeyourgadget.gadgetbridge.colmi2"
+            versionNameSuffix = "-colmi2"
+        }
     }
 
     sourceSets {
