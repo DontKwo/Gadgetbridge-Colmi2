@@ -19,6 +19,13 @@
     <string name="colmi_cycle_tracker_title">Cycle &amp; period tracker</string>
     <string name="colmi_cycle_tracker_summary">Local calendar predictions + optional 0x2B reminder sync</string>
 
+    <string name="colmi_packet_inspector_title">BLE packet inspector</string>
+    <string name="colmi_packet_inspector_summary">Live log of TX/RX/READ packets, decoded fields, and unknown frames</string>
+    <string name="colmi_packet_filter_hint">Filter by hex, opcode, characteristic, or decoded text</string>
+    <string name="colmi_raw_sensor_title">Live raw sensors (0xA1)</string>
+    <string name="colmi_raw_sensor_summary">Stream 12-bit accelerometer counts and g magnitude with pause &amp; CSV export</string>
+    <string name="colmi_raw_battery_warning">Battery warning: continuous 0xA1 raw streaming keeps the accelerometer and BLE radio awake and drains the ring battery much faster than normal. Stop streaming when done.</string>
+
     <string-array name="colmi_interval_sync_entries">
         <item>Every 15 minutes (Android min)</item>
         <item>Every 30 minutes</item>

@@ -123,4 +123,13 @@ public class YawellRingConstants {
     public static final String TEST_ACTION_RAW_SENSOR_START = "raw_sensor_start";
     public static final String TEST_ACTION_RAW_SENSOR_STOP = "raw_sensor_stop";
     public static final String TEST_ACTION_PROBE_HID = "probe_hid";
+
+    public static final String ACTION_COLMI_PACKET_LOGGED = "nodomain.freeyourgadget.gadgetbridge.COLMI_PACKET_LOGGED";
+    public static final String ACTION_COLMI_RAW_SENSOR = "nodomain.freeyourgadget.gadgetbridge.COLMI_RAW_SENSOR";
+    public static final String EXTRA_RAW_SUBTYPE = "colmi_raw_subtype";
+    public static final String EXTRA_RAW_X = "colmi_raw_x";
+    public static final String EXTRA_RAW_Y = "colmi_raw_y";
+    public static final String EXTRA_RAW_Z = "colmi_raw_z";
+    public static final String EXTRA_RAW_HEX = "colmi_raw_hex";
+    public static final String EXTRA_RAW_TIMESTAMP = "colmi_raw_timestamp";
 }

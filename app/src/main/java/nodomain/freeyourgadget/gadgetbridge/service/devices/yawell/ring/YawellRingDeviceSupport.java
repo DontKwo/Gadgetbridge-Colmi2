@@ -31,6 +31,8 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
 import androidx.localbroadcastmanager.content.LocalBroadcastManager;
+import nodomain.freeyourgadget.gadgetbridge.devices.yawell.ring.ColmiPacketDecoder;
+import nodomain.freeyourgadget.gadgetbridge.devices.yawell.ring.ColmiPacketLogger;
 import nodomain.freeyourgadget.gadgetbridge.devices.yawell.ring.YawellRingCapabilities;
 import nodomain.freeyourgadget.gadgetbridge.devices.yawell.ring.YawellRingSyncPrefs;
 import nodomain.freeyourgadget.gadgetbridge.model.GenericItem;
@@ -76,6 +78,7 @@ import nodomain.freeyourgadget.gadgetbridge.model.DistanceUnit;
 import nodomain.freeyourgadget.gadgetbridge.model.NotificationSpec;
 import nodomain.freeyourgadget.gadgetbridge.service.btle.AbstractBTLESingleDeviceSupport;
 import nodomain.freeyourgadget.gadgetbridge.service.btle.BLETypeConversions;
+import nodomain.freeyourgadget.gadgetbridge.service.btle.GattCharacteristic;
 import nodomain.freeyourgadget.gadgetbridge.service.btle.GattService;
 import nodomain.freeyourgadget.gadgetbridge.service.btle.TransactionBuilder;
 import nodomain.freeyourgadget.gadgetbridge.service.btle.profiles.IntentListener;
@@ -221,6 +224,9 @@ public class YawellRingDeviceSupport extends AbstractBTLESingleDeviceSupport {
 
     @Override
     public boolean onCharacteristicChanged(BluetoothGatt gatt, BluetoothGattCharacteristic characteristic, byte[] value) {
+        if (characteristic != null) {
+            ColmiPacketLogger.logRX(getContext(), characteristic.getUuid(), value);
+        }
         if (super.onCharacteristicChanged(gatt, characteristic, value)) {
             return true;
         }
@@ -452,6 +458,20 @@ public class YawellRingDeviceSupport extends AbstractBTLESingleDeviceSupport {
                             break;
                     }
                     break;
+                case YawellRingConstants.CMD_RAW_SENSOR: {
+                    ColmiPacketDecoder.RawAccelSample accel = ColmiPacketDecoder.decodeRawSensor0xA1(value);
+                    Intent rawIntent = new Intent(YawellRingConstants.ACTION_COLMI_RAW_SENSOR);
+                    rawIntent.putExtra(YawellRingConstants.EXTRA_RAW_SUBTYPE, value.length >= 2 ? (value[1] & 0xff) : -1);
+                    rawIntent.putExtra(YawellRingConstants.EXTRA_RAW_HEX, ColmiPacketDecoder.formatHex(value));
+                    rawIntent.putExtra(YawellRingConstants.EXTRA_RAW_TIMESTAMP, System.currentTimeMillis());
+                    if (accel != null) {
+                        rawIntent.putExtra(YawellRingConstants.EXTRA_RAW_X, accel.getRawX());
+                        rawIntent.putExtra(YawellRingConstants.EXTRA_RAW_Y, accel.getRawY());
+                        rawIntent.putExtra(YawellRingConstants.EXTRA_RAW_Z, accel.getRawZ());
+                    }
+                    LocalBroadcastManager.getInstance(getContext()).sendBroadcast(rawIntent);
+                    break;
+                }
                 default:
                     LOG.info("Received unrecognized packet: {}", StringUtils.bytesToHex(value));
                     break;
@@ -569,10 +589,19 @@ public class YawellRingDeviceSupport extends AbstractBTLESingleDeviceSupport {
         return buffer.array();
     }
 
+    @Override
+    public boolean onCharacteristicRead(BluetoothGatt gatt, BluetoothGattCharacteristic characteristic, byte[] value, int status) {
+        if (characteristic != null) {
+            ColmiPacketLogger.logRead(getContext(), characteristic.getUuid(), status, value);
+        }
+        return super.onCharacteristicRead(gatt, characteristic, value, status);
+    }
+
     private void sendWrite(String taskName, byte[] contents) {
         TransactionBuilder builder = createTransactionBuilder(taskName);
         BluetoothGattCharacteristic characteristic = getCharacteristic(YawellRingConstants.CHARACTERISTIC_WRITE);
         if (characteristic != null) {
+            ColmiPacketLogger.logTX(getContext(), characteristic.getUuid(), contents, taskName);
             builder.write(characteristic, contents);
             builder.queue();
         }
@@ -582,6 +611,7 @@ public class YawellRingDeviceSupport extends AbstractBTLESingleDeviceSupport {
         TransactionBuilder builder = createTransactionBuilder(taskName);
         BluetoothGattCharacteristic characteristic = getCharacteristic(YawellRingConstants.CHARACTERISTIC_COMMAND);
         if (characteristic != null) {
+            ColmiPacketLogger.logTX(getContext(), characteristic.getUuid(), contents, taskName);
             builder.write(characteristic, contents);
             builder.queue();
         }
@@ -1027,8 +1057,58 @@ public class YawellRingDeviceSupport extends AbstractBTLESingleDeviceSupport {
                 sendWrite("menstrualWrite", pkt);
                 break;
             }
+            case YawellRingConstants.TEST_ACTION_RAW_SENSOR_START: {
+                byte[] pkt = buildPacket(new byte[]{YawellRingConstants.CMD_RAW_SENSOR, 0x04, 0x04});
+                LOG.info("Starting 0xA1 raw sensor stream: {}", StringUtils.bytesToHex(pkt));
+                sendWrite("rawSensorStart", pkt);
+                break;
+            }
+            case YawellRingConstants.TEST_ACTION_RAW_SENSOR_STOP: {
+                byte[] pkt = buildPacket(new byte[]{YawellRingConstants.CMD_RAW_SENSOR, 0x02});
+                LOG.info("Stopping 0xA1 raw sensor stream: {}", StringUtils.bytesToHex(pkt));
+                sendWrite("rawSensorStop", pkt);
+                break;
+            }
+            case YawellRingConstants.TEST_ACTION_PROBE_HID: {
+                probeHidCharacteristics();
+                break;
+            }
             default:
                 break;
+        }
+    }
+
+    private void probeHidCharacteristics() {
+        TransactionBuilder builder = createTransactionBuilder("probeHid0x1812");
+        boolean queuedAny = false;
+        UUID[] readChars = new UUID[]{
+                GattCharacteristic.CHARACTERISTIC_HID_INFORMATION.getUuid(),
+                GattCharacteristic.CHARACTERISTIC_PROTOCOL_MODE.getUuid(),
+                GattCharacteristic.CHARACTERISTIC_REPORT_MAP.getUuid()
+        };
+        for (UUID uuid : readChars) {
+            BluetoothGattCharacteristic ch = getCharacteristic(uuid);
+            if (ch != null) {
+                builder.read(ch);
+                queuedAny = true;
+            }
+        }
+        UUID[] notifyChars = new UUID[]{
+                GattCharacteristic.CHARACTERISTIC_REPORT.getUuid(),
+                GattCharacteristic.CHARACTERISTIC_BOOT_MOUSE_INPUT_REPORT.getUuid()
+        };
+        for (UUID uuid : notifyChars) {
+            BluetoothGattCharacteristic ch = getCharacteristic(uuid);
+            if (ch != null && (ch.getProperties() & BluetoothGattCharacteristic.PROPERTY_NOTIFY) != 0) {
+                builder.notify(ch, true);
+                queuedAny = true;
+            }
+        }
+        if (queuedAny) {
+            LOG.info("Queueing read-only 0x1812 HID characteristic probe");
+            builder.queue();
+        } else {
+            LOG.info("No readable/notifiable 0x1812 HID characteristics exposed in GATT cache");
         }
     }
 

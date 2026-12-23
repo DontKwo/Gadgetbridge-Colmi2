@@ -21,6 +21,8 @@ import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.activities.devices.colmi.ColmiMeasureNowActivity
 import nodomain.freeyourgadget.gadgetbridge.activities.devices.colmi.ColmiMenstrualCycleActivity
+import nodomain.freeyourgadget.gadgetbridge.activities.devices.colmi.ColmiPacketInspectorActivity
+import nodomain.freeyourgadget.gadgetbridge.activities.devices.colmi.ColmiRawSensorActivity
 import nodomain.freeyourgadget.gadgetbridge.activities.devicesettings.DeviceSettingsPreferenceConst
 import nodomain.freeyourgadget.gadgetbridge.devices.DeviceCardAction
 import nodomain.freeyourgadget.gadgetbridge.devices.cards.ActionCardItem
@@ -430,6 +432,32 @@ abstract class AbstractYawellRingCoordinator : AbstractBLEDeviceCoordinator() {
                 dependency = "display_all_day",
                 defaultValue = "22:00",
             )
+        }
+        screen(
+            key = DeviceSpecificSettingsScreen.DEVELOPER.key,
+            title = R.string.pref_title_developer_settings,
+            icon = R.drawable.ic_developer_mode,
+        ) {
+            action(
+                key = "colmi_packet_inspector_action",
+                title = R.string.colmi_packet_inspector_title,
+                summary = R.string.colmi_packet_inspector_summary,
+                icon = R.drawable.ic_deployed_code,
+                connectedOnly = false,
+            ) { context, _ ->
+                context.startActivity(Intent(context, ColmiPacketInspectorActivity::class.java).putExtra(GBDevice.EXTRA_DEVICE, device))
+                true
+            }
+            action(
+                key = "colmi_raw_sensor_action",
+                title = R.string.colmi_raw_sensor_title,
+                summary = R.string.colmi_raw_sensor_summary,
+                icon = R.drawable.ic_sensor_calibration,
+                connectedOnly = false,
+            ) { context, _ ->
+                context.startActivity(Intent(context, ColmiRawSensorActivity::class.java).putExtra(GBDevice.EXTRA_DEVICE, device))
+                true
+            }
         }
     }
 
