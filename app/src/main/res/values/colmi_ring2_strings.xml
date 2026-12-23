@@ -26,6 +26,56 @@
     <string name="colmi_raw_sensor_summary">Stream 12-bit accelerometer counts and g magnitude with pause &amp; CSV export</string>
     <string name="colmi_raw_battery_warning">Battery warning: continuous 0xA1 raw streaming keeps the accelerometer and BLE radio awake and drains the ring battery much faster than normal. Stop streaming when done.</string>
 
+    <string name="colmi_alert_disclaimer_title">Post-sync health alerts (non-medical)</string>
+    <string name="colmi_alert_disclaimer_summary">Notifications are checked only after a sync finishes (including interval mode) and filter out obvious sensor dropouts. This is not continuous monitoring or medical advice.</string>
+    <string name="colmi_alert_enabled_title">Enable health alert notifications</string>
+    <string name="colmi_alert_hr_high_title">High heart rate alert</string>
+    <string name="colmi_alert_hr_low_title">Low heart rate alert</string>
+    <string name="colmi_alert_spo2_low_title">Low SpO2 alert</string>
+    <string name="colmi_alert_temp_high_title">High skin temperature alert</string>
+    <string name="colmi_alert_temp_low_title">Low skin temperature alert</string>
+    <string name="colmi_alert_baseline_enabled_title">Use personal baseline deviation</string>
+    <string name="colmi_alert_baseline_enabled_summary">Also alert when readings diverge from your recent average (requires at least 10 valid samples)</string>
+    <string name="colmi_alert_baseline_days_title">Personal baseline window</string>
+    <string name="colmi_alert_hr_delta_title">Heart rate baseline delta</string>
+    <string name="colmi_alert_spo2_delta_title">SpO2 drop from baseline</string>
+    <string name="colmi_alert_temp_delta_title">Temperature baseline deviation</string>
+    <string name="colmi_alert_cooldown_title">Alert cooldown period</string>
+    <string name="colmi_alert_quiet_hours_title">Quiet hours</string>
+    <string name="colmi_alert_quiet_hours_summary">Suppress alert notifications during sleeping hours</string>
+    <string name="colmi_alert_quiet_start_title">Quiet hours start</string>
+    <string name="colmi_alert_quiet_end_title">Quiet hours end</string>
+    <string name="colmi_bpm_format" translatable="false">%d bpm</string>
+    <string name="colmi_bpm_delta_format" translatable="false">+/- %d bpm</string>
+    <string name="colmi_pct_format" translatable="false">%d %%</string>
+    <string name="colmi_pct_delta_format" translatable="false">-%d %%</string>
+    <string name="colmi_temp_c_format" translatable="false">%.1f °C</string>
+    <string name="colmi_temp_delta_format" translatable="false">+/- %.1f °C</string>
+
+    <string-array name="colmi_alert_baseline_day_entries">
+        <item>7 days</item>
+        <item>14 days</item>
+    </string-array>
+    <string-array name="colmi_alert_baseline_day_values" translatable="false">
+        <item>7</item>
+        <item>14</item>
+    </string-array>
+
+    <string-array name="colmi_alert_cooldown_entries">
+        <item>15 minutes</item>
+        <item>30 minutes</item>
+        <item>1 hour</item>
+        <item>3 hours</item>
+        <item>6 hours</item>
+    </string-array>
+    <string-array name="colmi_alert_cooldown_values" translatable="false">
+        <item>15</item>
+        <item>30</item>
+        <item>60</item>
+        <item>180</item>
+        <item>360</item>
+    </string-array>
+
     <string-array name="colmi_interval_sync_entries">
         <item>Every 15 minutes (Android min)</item>
         <item>Every 30 minutes</item>

@@ -293,6 +293,165 @@ abstract class AbstractYawellRingCoordinator : AbstractBLEDeviceCoordinator() {
                 context.startActivity(Intent(context, ColmiMenstrualCycleActivity::class.java).putExtra(GBDevice.EXTRA_DEVICE, device))
                 true
             }
+            info(
+                key = ColmiHealthAlertPrefs.PREF_ALERT_DISCLAIMER,
+                title = R.string.colmi_alert_disclaimer_title,
+                summary = R.string.colmi_alert_disclaimer_summary,
+                icon = R.drawable.ic_warning,
+                connectedOnly = false,
+            )
+            switchSetting(
+                key = ColmiHealthAlertPrefs.PREF_ALERTS_ENABLED,
+                title = R.string.colmi_alert_enabled_title,
+                icon = R.drawable.ic_notifications_active,
+                defaultValue = false,
+                connectedOnly = false,
+            )
+            seekbar(
+                key = ColmiHealthAlertPrefs.PREF_ALERT_HR_HIGH,
+                title = R.string.colmi_alert_hr_high_title,
+                icon = R.drawable.ic_heartrate,
+                min = 80,
+                max = 200,
+                defaultValue = 130,
+                valueFormat = R.string.colmi_bpm_format,
+                dependency = ColmiHealthAlertPrefs.PREF_ALERTS_ENABLED,
+                connectedOnly = false,
+            )
+            seekbar(
+                key = ColmiHealthAlertPrefs.PREF_ALERT_HR_LOW,
+                title = R.string.colmi_alert_hr_low_title,
+                icon = R.drawable.ic_heartrate,
+                min = 30,
+                max = 80,
+                defaultValue = 45,
+                valueFormat = R.string.colmi_bpm_format,
+                dependency = ColmiHealthAlertPrefs.PREF_ALERTS_ENABLED,
+                connectedOnly = false,
+            )
+            seekbar(
+                key = ColmiHealthAlertPrefs.PREF_ALERT_SPO2_LOW,
+                title = R.string.colmi_alert_spo2_low_title,
+                icon = R.drawable.ic_spo2,
+                min = 75,
+                max = 98,
+                defaultValue = 90,
+                valueFormat = R.string.colmi_pct_format,
+                dependency = ColmiHealthAlertPrefs.PREF_ALERTS_ENABLED,
+                connectedOnly = false,
+            )
+            seekbar(
+                key = ColmiHealthAlertPrefs.PREF_ALERT_TEMP_HIGH_TENTHS,
+                title = R.string.colmi_alert_temp_high_title,
+                icon = R.drawable.ic_temperature,
+                min = 350,
+                max = 420,
+                defaultValue = 380,
+                scale = 0.1,
+                valueFormat = R.string.colmi_temp_c_format,
+                dependency = ColmiHealthAlertPrefs.PREF_ALERTS_ENABLED,
+                connectedOnly = false,
+            )
+            seekbar(
+                key = ColmiHealthAlertPrefs.PREF_ALERT_TEMP_LOW_TENTHS,
+                title = R.string.colmi_alert_temp_low_title,
+                icon = R.drawable.ic_temperature,
+                min = 280,
+                max = 360,
+                defaultValue = 330,
+                scale = 0.1,
+                valueFormat = R.string.colmi_temp_c_format,
+                dependency = ColmiHealthAlertPrefs.PREF_ALERTS_ENABLED,
+                connectedOnly = false,
+            )
+            switchSetting(
+                key = ColmiHealthAlertPrefs.PREF_ALERT_BASELINE_ENABLED,
+                title = R.string.colmi_alert_baseline_enabled_title,
+                summary = R.string.colmi_alert_baseline_enabled_summary,
+                icon = R.drawable.ic_tune,
+                defaultValue = false,
+                dependency = ColmiHealthAlertPrefs.PREF_ALERTS_ENABLED,
+                connectedOnly = false,
+            )
+            list(
+                key = ColmiHealthAlertPrefs.PREF_ALERT_BASELINE_DAYS,
+                title = R.string.colmi_alert_baseline_days_title,
+                icon = R.drawable.ic_calendar_today,
+                defaultValue = "7",
+                entriesRes = R.array.colmi_alert_baseline_day_entries,
+                entryValuesRes = R.array.colmi_alert_baseline_day_values,
+                dependency = ColmiHealthAlertPrefs.PREF_ALERT_BASELINE_ENABLED,
+                connectedOnly = false,
+            )
+            seekbar(
+                key = ColmiHealthAlertPrefs.PREF_ALERT_HR_BASELINE_DELTA,
+                title = R.string.colmi_alert_hr_delta_title,
+                icon = R.drawable.ic_heartrate,
+                min = 10,
+                max = 60,
+                defaultValue = 25,
+                valueFormat = R.string.colmi_bpm_delta_format,
+                dependency = ColmiHealthAlertPrefs.PREF_ALERT_BASELINE_ENABLED,
+                connectedOnly = false,
+            )
+            seekbar(
+                key = ColmiHealthAlertPrefs.PREF_ALERT_SPO2_BASELINE_DELTA,
+                title = R.string.colmi_alert_spo2_delta_title,
+                icon = R.drawable.ic_spo2,
+                min = 2,
+                max = 15,
+                defaultValue = 4,
+                valueFormat = R.string.colmi_pct_delta_format,
+                dependency = ColmiHealthAlertPrefs.PREF_ALERT_BASELINE_ENABLED,
+                connectedOnly = false,
+            )
+            seekbar(
+                key = ColmiHealthAlertPrefs.PREF_ALERT_TEMP_BASELINE_DELTA_TENTHS,
+                title = R.string.colmi_alert_temp_delta_title,
+                icon = R.drawable.ic_temperature,
+                min = 3,
+                max = 30,
+                defaultValue = 10,
+                scale = 0.1,
+                valueFormat = R.string.colmi_temp_delta_format,
+                dependency = ColmiHealthAlertPrefs.PREF_ALERT_BASELINE_ENABLED,
+                connectedOnly = false,
+            )
+            list(
+                key = ColmiHealthAlertPrefs.PREF_ALERT_COOLDOWN_MINUTES,
+                title = R.string.colmi_alert_cooldown_title,
+                icon = R.drawable.ic_timer,
+                defaultValue = "60",
+                entriesRes = R.array.colmi_alert_cooldown_entries,
+                entryValuesRes = R.array.colmi_alert_cooldown_values,
+                dependency = ColmiHealthAlertPrefs.PREF_ALERTS_ENABLED,
+                connectedOnly = false,
+            )
+            switchSetting(
+                key = ColmiHealthAlertPrefs.PREF_ALERT_QUIET_HOURS_ENABLED,
+                title = R.string.colmi_alert_quiet_hours_title,
+                summary = R.string.colmi_alert_quiet_hours_summary,
+                icon = R.drawable.ic_power_settings_new,
+                defaultValue = true,
+                dependency = ColmiHealthAlertPrefs.PREF_ALERTS_ENABLED,
+                connectedOnly = false,
+            )
+            time(
+                key = ColmiHealthAlertPrefs.PREF_ALERT_QUIET_START,
+                title = R.string.colmi_alert_quiet_start_title,
+                icon = R.drawable.ic_start,
+                dependency = ColmiHealthAlertPrefs.PREF_ALERT_QUIET_HOURS_ENABLED,
+                defaultValue = "22:00",
+                connectedOnly = false,
+            )
+            time(
+                key = ColmiHealthAlertPrefs.PREF_ALERT_QUIET_END,
+                title = R.string.colmi_alert_quiet_end_title,
+                icon = R.drawable.ic_keyboard_tab,
+                dependency = ColmiHealthAlertPrefs.PREF_ALERT_QUIET_HOURS_ENABLED,
+                defaultValue = "07:00",
+                connectedOnly = false,
+            )
         }
         screen(
             key = DeviceSpecificSettingsScreen.CONNECTION.key,

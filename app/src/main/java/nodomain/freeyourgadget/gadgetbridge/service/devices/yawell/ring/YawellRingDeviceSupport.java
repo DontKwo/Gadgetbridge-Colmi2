@@ -31,6 +31,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
 import androidx.localbroadcastmanager.content.LocalBroadcastManager;
+import nodomain.freeyourgadget.gadgetbridge.devices.yawell.ring.ColmiHealthAlertEvaluator;
 import nodomain.freeyourgadget.gadgetbridge.devices.yawell.ring.ColmiPacketDecoder;
 import nodomain.freeyourgadget.gadgetbridge.devices.yawell.ring.ColmiPacketLogger;
 import nodomain.freeyourgadget.gadgetbridge.devices.yawell.ring.YawellRingCapabilities;
@@ -1188,6 +1189,7 @@ public class YawellRingDeviceSupport extends AbstractBTLESingleDeviceSupport {
                     getContext().getString(R.string.colmi_pref_last_sync_title),
                     YawellRingSyncPrefs.formatLastSyncText(getContext(), getDevice())
             ));
+            ColmiHealthAlertEvaluator.evaluateAfterSync(getContext(), getDevice());
         } else {
             YawellRingSyncPrefs.recordSyncAttemptStatus(getDevice(), "Sync timed out");
         }
