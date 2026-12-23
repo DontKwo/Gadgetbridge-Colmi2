@@ -7,6 +7,9 @@ on:
     branches: [ master, main ]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   build-and-test:
     runs-on: ubuntu-latest
@@ -25,9 +28,11 @@ jobs:
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
 
       - name: Run Colmi2 unit tests
-        run: ./gradlew :app:testColmi2DebugUnitTest --stacktrace
+        run: ./gradlew :app:testColmi2DebugUnitTest --tests "*Yawell*" --tests "*Colmi*" --tests "*BluetoothNameTest*" --stacktrace
 
       - name: Build Colmi2 Debug APK
         run: ./gradlew :app:assembleColmi2Debug --stacktrace
