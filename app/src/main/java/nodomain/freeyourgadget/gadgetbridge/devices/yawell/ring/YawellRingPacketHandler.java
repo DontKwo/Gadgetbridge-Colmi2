@@ -23,6 +23,7 @@ import android.content.Intent;
 import android.widget.Toast;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.localbroadcastmanager.content.LocalBroadcastManager;
 
 import org.slf4j.Logger;
@@ -73,10 +74,18 @@ public final class YawellRingPacketHandler {
         throw new UnsupportedOperationException("only static members");
     }
 
+    public static int decodeHrIntervalMinutes(@NonNull final byte[] value) {
+        if (value.length < 4) {
+            return 0;
+        }
+        boolean enabled = value[2] == 0x01;
+        return enabled ? (value[3] & 0xff) : 0;
+    }
+
     public static void hrIntervalSettings(YawellRingDeviceSupport support, byte[] value) {
         if (value[1] == YawellRingConstants.PREF_WRITE) return;  // ignore empty response when writing setting
         boolean enabled = value[2] == 0x01;
-        int minutes = value[3];
+        int minutes = enabled ? (value[3] & 0xff) : 0;
         LOG.info("Received HR interval preference: {} minutes, enabled={}", minutes, enabled);
         GBDeviceEventUpdatePreferences eventUpdatePreferences = new GBDeviceEventUpdatePreferences();
         eventUpdatePreferences.withPreference(
@@ -139,45 +148,114 @@ public final class YawellRingPacketHandler {
         LOG.info("Received goals preferences: {} steps, {} calories, {}m distance, {}min sport, {}min sleep", steps, calories, distance, sport, sleep);
     }
 
+    public static final class ManualMeasureResult {
+        public final int measureType;
+        public final int errorCode;
+        public final int value;
+
+        public ManualMeasureResult(int measureType, int errorCode, int value) {
+            this.measureType = measureType;
+            this.errorCode = errorCode;
+            this.value = value;
+        }
+    }
+
+    @Nullable
+    public static ManualMeasureResult decodeManualMeasurePacket(@Nullable final byte[] value) {
+        if (value == null || value.length < 4 || value[0] != YawellRingConstants.CMD_MANUAL_HEART_RATE) {
+            return null;
+        }
+        return new ManualMeasureResult(value[1] & 0xff, value[2] & 0xff, value[3] & 0xff);
+    }
+
     public static void liveHeartRate(@NonNull final GBDevice device,
                                      @NonNull final Context context,
                                      @NonNull final byte[] value) {
-        int errorCode = value[2];
-        int hrResponse = value[3] & 0xff;
+        ManualMeasureResult result = decodeManualMeasurePacket(value);
+        if (result == null) {
+            return;
+        }
+        int measureType = result.measureType;
+        int errorCode = result.errorCode;
+        int measuredValue = result.value;
+        long nowMs = Calendar.getInstance().getTimeInMillis();
+
+        Intent resultIntent = new Intent(YawellRingConstants.ACTION_COLMI_MEASURE_RESULT);
+        resultIntent.putExtra(YawellRingConstants.EXTRA_DEVICE_ADDRESS, device.getAddress());
+        resultIntent.putExtra(YawellRingConstants.EXTRA_MEASURE_TYPE, measureType);
+        resultIntent.putExtra(YawellRingConstants.EXTRA_MEASURE_ERROR, errorCode);
+        resultIntent.putExtra(YawellRingConstants.EXTRA_MEASURE_VALUE, measuredValue);
+        resultIntent.putExtra(YawellRingConstants.EXTRA_MEASURE_TIMESTAMP, nowMs);
+
         switch (errorCode) {
             case 0:
-                LOG.info("Received live heart rate response: {} bpm", hrResponse);
+                LOG.info("Received manual measurement type=0x{} value={}", Integer.toHexString(measureType), measuredValue);
                 break;
             case 1:
                 GB.toast(context.getString(R.string.smart_ring_measurement_error_worn_incorrectly), Toast.LENGTH_LONG, GB.ERROR);
-                LOG.warn("Live HR error code {} received from ring", errorCode);
+                LOG.warn("Manual measure type 0x{} error code {} received from ring", Integer.toHexString(measureType), errorCode);
+                LocalBroadcastManager.getInstance(context).sendBroadcast(resultIntent);
                 return;
             case 2:
-                LOG.warn("Live HR error 2 (temporary error / missing data) received");
+                LOG.warn("Manual measure type 0x{} error 2 (temporary error / missing data) received", Integer.toHexString(measureType));
+                LocalBroadcastManager.getInstance(context).sendBroadcast(resultIntent);
                 return;
             default:
                 GB.toast(String.format(context.getString(R.string.smart_ring_measurement_error_unknown), errorCode), Toast.LENGTH_LONG, GB.ERROR);
-                LOG.warn("Live HR error code {} received from ring", errorCode);
+                LOG.warn("Manual measure type 0x{} error code {} received from ring", Integer.toHexString(measureType), errorCode);
+                LocalBroadcastManager.getInstance(context).sendBroadcast(resultIntent);
                 return;
         }
-        if (hrResponse > 0) {
+
+        if (measuredValue > 0) {
             try (DBHandler db = GBApplication.acquireDB()) {
-                // Build sample object and save in database
-                ColmiHeartRateSampleProvider sampleProvider = new ColmiHeartRateSampleProvider(device, db.getDaoSession());
-                ColmiHeartRateSample gbSample = new ColmiHeartRateSample();
-                gbSample.setTimestamp(Calendar.getInstance().getTimeInMillis());
-                gbSample.setHeartRate(hrResponse);
-                sampleProvider.persistSamples(gbSample, context);
-                // Send local intent with sample for listeners like the heart rate dialog
-                Intent liveIntent = new Intent(DeviceService.ACTION_REALTIME_SAMPLES);
-                liveIntent.putExtra(GBDevice.EXTRA_DEVICE, device);
-                liveIntent.putExtra(DeviceService.EXTRA_REALTIME_SAMPLE, gbSample);
-                LocalBroadcastManager.getInstance(context)
-                        .sendBroadcast(liveIntent);
+                DaoSession session = db.getDaoSession();
+                switch (measureType) {
+                    case YawellRingConstants.MEASURE_TYPE_HEART_RATE: {
+                        ColmiHeartRateSampleProvider sampleProvider = new ColmiHeartRateSampleProvider(device, session);
+                        ColmiHeartRateSample gbSample = new ColmiHeartRateSample();
+                        gbSample.setTimestamp(nowMs);
+                        gbSample.setHeartRate(measuredValue);
+                        sampleProvider.persistSamples(gbSample, context);
+                        Intent liveIntent = new Intent(DeviceService.ACTION_REALTIME_SAMPLES);
+                        liveIntent.putExtra(GBDevice.EXTRA_DEVICE, device);
+                        liveIntent.putExtra(DeviceService.EXTRA_REALTIME_SAMPLE, gbSample);
+                        LocalBroadcastManager.getInstance(context).sendBroadcast(liveIntent);
+                        break;
+                    }
+                    case YawellRingConstants.MEASURE_TYPE_SPO2: {
+                        ColmiSpo2SampleProvider spo2Provider = new ColmiSpo2SampleProvider(device, session);
+                        ColmiSpo2Sample spo2Sample = new ColmiSpo2Sample();
+                        spo2Sample.setTimestamp(nowMs);
+                        spo2Sample.setSpo2(measuredValue);
+                        spo2Provider.persistSamples(spo2Sample, context);
+                        break;
+                    }
+                    case YawellRingConstants.MEASURE_TYPE_STRESS: {
+                        ColmiStressSampleProvider stressProvider = new ColmiStressSampleProvider(device, session);
+                        ColmiStressSample stressSample = new ColmiStressSample();
+                        stressSample.setTimestamp(nowMs);
+                        stressSample.setStress(measuredValue);
+                        stressProvider.persistSamples(stressSample, context);
+                        break;
+                    }
+                    case YawellRingConstants.MEASURE_TYPE_HRV: {
+                        ColmiHrvValueSampleProvider hrvProvider = new ColmiHrvValueSampleProvider(device, session);
+                        ColmiHrvValueSample hrvSample = new ColmiHrvValueSample();
+                        hrvSample.setTimestamp(nowMs);
+                        hrvSample.setValue(measuredValue);
+                        hrvProvider.persistSamples(hrvSample, context);
+                        break;
+                    }
+                    default:
+                        LOG.info("Received unhandled manual measurement subtype 0x{}: {}", Integer.toHexString(measureType), measuredValue);
+                        break;
+                }
             } catch (Exception e) {
-                LOG.error("Error acquiring database for recording heart rate samples", e);
+                LOG.error("Error acquiring database for recording manual measurement sample", e);
             }
         }
+        LocalBroadcastManager.getInstance(context).sendBroadcast(resultIntent);
     }
 
     public static void realtimeHeartRate(@NonNull final GBDevice device,
@@ -307,8 +385,8 @@ public final class YawellRingPacketHandler {
             sampleCal.set(Calendar.YEAR, 2000 + Integer.valueOf(String.format("%02x", value[1])));
             sampleCal.set(Calendar.MONTH, Integer.valueOf(String.format("%02x", value[2])) - 1);
             sampleCal.set(Calendar.DAY_OF_MONTH, Integer.valueOf(String.format("%02x", value[3])));
-            sampleCal.set(Calendar.HOUR_OF_DAY, value[4] / 4);  // And the hour is transmitted as nth quarter of the day...
-            sampleCal.set(Calendar.MINUTE, 0);
+            sampleCal.set(Calendar.HOUR_OF_DAY, activitySlotHour(value[4]));
+            sampleCal.set(Calendar.MINUTE, activitySlotMinute(value[4]));
             sampleCal.set(Calendar.SECOND, 0);
             sampleCal.set(Calendar.MILLISECOND, 0);
             int calories = BLETypeConversions.toUint16(value[7], value[8]);
@@ -656,6 +734,167 @@ public final class YawellRingPacketHandler {
      * CRC-16/MODBUS (poly 0x8005 reflected = 0xA001, init 0xffff, no final xor) of a big-data-v2
      * payload. The result is transmitted little-endian right after the length field.
      */
+    public static int activitySlotHour(byte rawSlot) {
+        return (rawSlot & 0xff) / 4;
+    }
+
+    public static int activitySlotMinute(byte rawSlot) {
+        return ((rawSlot & 0xff) % 4) * 15;
+    }
+
+    public static final class DecodedBigDataHr {
+        public final long timestampMs;
+        public final int heartRate;
+
+        public DecodedBigDataHr(long timestampMs, int heartRate) {
+            this.timestampMs = timestampMs;
+            this.heartRate = heartRate;
+        }
+    }
+
+    @NonNull
+    public static List<DecodedBigDataHr> decodeBigDataHeartRate(@NonNull final byte[] value,
+                                                                final long todayMidnightMs,
+                                                                final long nowMs) {
+        final List<DecodedBigDataHr> result = new ArrayList<>();
+        if (value.length < 8) {
+            return result;
+        }
+        int length = BLETypeConversions.toUint16(value[2], value[3]);
+        int end = Math.min(value.length, 6 + length);
+        int idx = 6;
+        if (idx + 2 > end) {
+            return result;
+        }
+        int daysAgo = value[idx++] & 0xff;
+        int intervalMins = value[idx++] & 0xff;
+        if (intervalMins <= 0 || intervalMins > 60) {
+            intervalMins = 5;
+        }
+        Calendar dayCal = Calendar.getInstance();
+        dayCal.setTimeInMillis(todayMidnightMs);
+        dayCal.add(Calendar.DAY_OF_MONTH, -daysAgo);
+        long baseMs = dayCal.getTimeInMillis();
+        int slot = 0;
+        while (idx < end) {
+            int hr = value[idx++] & 0xff;
+            if (hr > 0 && hr < 255) {
+                long ts = baseMs + (long) slot * intervalMins * 60_000L;
+                if (ts <= nowMs) {
+                    result.add(new DecodedBigDataHr(ts, hr));
+                }
+            }
+            slot++;
+        }
+        return result;
+    }
+
+    public static void historicalHeartRateBigData(@NonNull final GBDevice device,
+                                                  @NonNull final Context context,
+                                                  @NonNull final byte[] value) {
+        Calendar today = Calendar.getInstance();
+        today.set(Calendar.HOUR_OF_DAY, 0);
+        today.set(Calendar.MINUTE, 0);
+        today.set(Calendar.SECOND, 0);
+        today.set(Calendar.MILLISECOND, 0);
+        List<DecodedBigDataHr> decoded = decodeBigDataHeartRate(value, today.getTimeInMillis(), System.currentTimeMillis());
+        if (decoded.isEmpty()) {
+            return;
+        }
+        List<ColmiHeartRateSample> samples = new ArrayList<>(decoded.size());
+        for (DecodedBigDataHr d : decoded) {
+            ColmiHeartRateSample s = new ColmiHeartRateSample();
+            s.setTimestamp(d.timestampMs);
+            s.setHeartRate(d.heartRate);
+            samples.add(s);
+        }
+        try (DBHandler db = GBApplication.acquireDB()) {
+            ColmiHeartRateSampleProvider provider = new ColmiHeartRateSampleProvider(device, db.getDaoSession());
+            provider.persistSamples(samples, context);
+        } catch (Exception e) {
+            LOG.error("Error persisting 0x75 big-data HR samples", e);
+        }
+    }
+
+    public static final class MenstrualSettings {
+        public final boolean enabled;
+        public final int periodDays;
+        public final int cycleDays;
+        public final int daysUntilNext;
+        public final boolean alarmEnabled;
+        public final int alarmBeforePeriodDays;
+        public final int alarmBeforeOvulationDays;
+        public final int alarmHour;
+        public final int alarmMinute;
+
+        public MenstrualSettings(boolean enabled, int periodDays, int cycleDays, int daysUntilNext,
+                                 boolean alarmEnabled, int alarmBeforePeriodDays, int alarmBeforeOvulationDays,
+                                 int alarmHour, int alarmMinute) {
+            this.enabled = enabled;
+            this.periodDays = periodDays;
+            this.cycleDays = cycleDays;
+            this.daysUntilNext = daysUntilNext;
+            this.alarmEnabled = alarmEnabled;
+            this.alarmBeforePeriodDays = alarmBeforePeriodDays;
+            this.alarmBeforeOvulationDays = alarmBeforeOvulationDays;
+            this.alarmHour = alarmHour;
+            this.alarmMinute = alarmMinute;
+        }
+    }
+
+    public static byte[] encodeMenstrualSettingsPayload(boolean enabled, int periodDays, int cycleDays,
+                                                      int daysUntilNext, boolean alarmEnabled,
+                                                      int alarmBeforePeriodDays, int alarmBeforeOvulationDays,
+                                                      int alarmHour, int alarmMinute) {
+        return new byte[]{
+                YawellRingConstants.CMD_MENSTRUAL_PREF,
+                YawellRingConstants.PREF_WRITE,
+                (byte) (enabled ? 0x01 : 0x00),
+                (byte) Math.max(1, Math.min(15, periodDays)),
+                (byte) Math.max(15, Math.min(60, cycleDays)),
+                (byte) Math.max(0, Math.min(60, daysUntilNext)),
+                (byte) (alarmEnabled ? 0x01 : 0x00),
+                (byte) Math.max(0, Math.min(15, alarmBeforePeriodDays)),
+                (byte) Math.max(0, Math.min(15, alarmBeforeOvulationDays)),
+                (byte) Math.max(0, Math.min(23, alarmHour)),
+                (byte) Math.max(0, Math.min(59, alarmMinute))
+        };
+    }
+
+    @Nullable
+    public static MenstrualSettings decodeMenstrualSettingsPacket(@Nullable final byte[] value) {
+        if (value == null || value.length < 11 || (value[0] & 0x7f) != YawellRingConstants.CMD_MENSTRUAL_PREF) {
+            return null;
+        }
+        return new MenstrualSettings(
+                value[2] == 0x01,
+                value[3] & 0xff,
+                value[4] & 0xff,
+                value[5] & 0xff,
+                value[6] == 0x01,
+                value[7] & 0xff,
+                value[8] & 0xff,
+                value[9] & 0xff,
+                value[10] & 0xff
+        );
+    }
+
+    public static void menstrualSettings(@NonNull final GBDevice device,
+                                         @NonNull final Context context,
+                                         @NonNull final byte[] value) {
+        MenstrualSettings settings = decodeMenstrualSettingsPacket(value);
+        if (settings == null) {
+            return;
+        }
+        Intent intent = new Intent(YawellRingConstants.ACTION_COLMI_MENSTRUAL_SETTINGS);
+        intent.putExtra(YawellRingConstants.EXTRA_DEVICE_ADDRESS, device.getAddress());
+        intent.putExtra(YawellRingConstants.EXTRA_MENSTRUAL_SUMMARY,
+                String.format("Ring 0x2B: enabled=%s, cycle=%dd, period=%dd, nextIn=%dd, alarm=%s (%02d:%02d)",
+                        settings.enabled, settings.cycleDays, settings.periodDays,
+                        settings.daysUntilNext, settings.alarmEnabled, settings.alarmHour, settings.alarmMinute));
+        LocalBroadcastManager.getInstance(context).sendBroadcast(intent);
+    }
+
     public static int crc16Modbus(final byte[] data) {
         int crc = 0xffff;
         for (byte b : data) {

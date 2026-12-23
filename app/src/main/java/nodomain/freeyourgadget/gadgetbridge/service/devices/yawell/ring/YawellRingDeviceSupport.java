@@ -23,12 +23,13 @@ import android.bluetooth.BluetoothGatt;
 import android.bluetooth.BluetoothGattCharacteristic;
 import android.content.Context;
 import android.content.Intent;
+import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 
-import android.content.Intent;
 import androidx.localbroadcastmanager.content.LocalBroadcastManager;
 import nodomain.freeyourgadget.gadgetbridge.devices.yawell.ring.YawellRingCapabilities;
 import nodomain.freeyourgadget.gadgetbridge.devices.yawell.ring.YawellRingSyncPrefs;
@@ -349,6 +350,9 @@ public class YawellRingDeviceSupport extends AbstractBTLESingleDeviceSupport {
                 case YawellRingConstants.CMD_AUTO_HR_PREF:
                     YawellRingPacketHandler.hrIntervalSettings(this, value);
                     break;
+                case YawellRingConstants.CMD_MENSTRUAL_PREF:
+                    YawellRingPacketHandler.menstrualSettings(getDevice(), getContext(), value);
+                    break;
                 case YawellRingConstants.CMD_GOALS:
                     YawellRingPacketHandler.goalsSettings(value);
                     break;
@@ -423,12 +427,15 @@ public class YawellRingDeviceSupport extends AbstractBTLESingleDeviceSupport {
                     switch (value[1]) {
                         case YawellRingConstants.NOTIFICATION_NEW_HR_DATA:
                             LOG.info("Received notification from ring that new HR data is available to sync");
+                            triggerBackgroundMetricRefresh(false);
                             break;
                         case YawellRingConstants.NOTIFICATION_NEW_SPO2_DATA:
                             LOG.info("Received notification from ring that new SpO2 data is available to sync");
+                            triggerBackgroundMetricRefresh(true);
                             break;
                         case YawellRingConstants.NOTIFICATION_NEW_STEPS_DATA:
                             LOG.info("Received notification from ring that new steps data is available to sync");
+                            triggerBackgroundMetricRefresh(true);
                             break;
                         case YawellRingConstants.NOTIFICATION_BATTERY_LEVEL:
                             int levelNotif = value[2];
@@ -504,6 +511,14 @@ public class YawellRingDeviceSupport extends AbstractBTLESingleDeviceSupport {
                             break;
                         case YawellRingConstants.BIG_DATA_TYPE_ALARM:
                             YawellRingPacketHandler.alarmsSettings(getDevice(), getContext(), value);
+                            break;
+                        case YawellRingConstants.BIG_DATA_TYPE_HEART_RATE:
+                            YawellRingPacketHandler.historicalHeartRateBigData(getDevice(), getContext(), value);
+                            if (syncInProgress) {
+                                getDevice().unsetBusyTask();
+                                getDevice().sendDeviceUpdateIntent(getContext());
+                                fetchHistoryStress();
+                            }
                             break;
                         default:
                             LOG.info("Received unrecognized big data packet: {}", StringUtils.bytesToHex(value));
@@ -960,9 +975,61 @@ public class YawellRingDeviceSupport extends AbstractBTLESingleDeviceSupport {
 
     @Override
     public void onHeartRateTest() {
-        byte[] measureHeartRatePacket = buildPacket(new byte[]{YawellRingConstants.CMD_MANUAL_HEART_RATE, 0x01});
+        byte[] measureHeartRatePacket = buildPacket(new byte[]{YawellRingConstants.CMD_MANUAL_HEART_RATE, 0x01, 0x01});
         LOG.info("Measure HR request sent: {}", StringUtils.bytesToHex(measureHeartRatePacket));
         sendWrite("measureHRRequest", measureHeartRatePacket);
+    }
+
+    @Override
+    public void onTestNewFunction(@Nullable Bundle options) {
+        if (options == null) {
+            return;
+        }
+        String action = options.getString(YawellRingConstants.EXTRA_TEST_ACTION);
+        if (action == null) {
+            return;
+        }
+        switch (action) {
+            case YawellRingConstants.TEST_ACTION_MEASURE_START: {
+                int type = options.getInt(YawellRingConstants.EXTRA_MEASURE_TYPE, YawellRingConstants.MEASURE_TYPE_HEART_RATE);
+                byte[] pkt = buildPacket(new byte[]{YawellRingConstants.CMD_MANUAL_HEART_RATE, (byte) type, 0x01});
+                LOG.info("Starting manual measurement type=0x{}: {}", Integer.toHexString(type), StringUtils.bytesToHex(pkt));
+                sendWrite("measureStart_" + type, pkt);
+                break;
+            }
+            case YawellRingConstants.TEST_ACTION_MEASURE_STOP: {
+                int type = options.getInt(YawellRingConstants.EXTRA_MEASURE_TYPE, YawellRingConstants.MEASURE_TYPE_HEART_RATE);
+                byte[] pkt = buildPacket(new byte[]{YawellRingConstants.CMD_MANUAL_MEASURE_STOP, (byte) type, 0x00, 0x00});
+                LOG.info("Stopping manual measurement type=0x{}: {}", Integer.toHexString(type), StringUtils.bytesToHex(pkt));
+                sendWrite("measureStop_" + type, pkt);
+                break;
+            }
+            case YawellRingConstants.TEST_ACTION_MENSTRUAL_READ: {
+                byte[] pkt = buildPacket(new byte[]{YawellRingConstants.CMD_MENSTRUAL_PREF, YawellRingConstants.PREF_READ});
+                LOG.info("Reading 0x2B menstrual reminder settings: {}", StringUtils.bytesToHex(pkt));
+                sendWrite("menstrualRead", pkt);
+                break;
+            }
+            case YawellRingConstants.TEST_ACTION_MENSTRUAL_WRITE: {
+                byte[] payload = YawellRingPacketHandler.encodeMenstrualSettingsPayload(
+                        options.getBoolean("enabled", false),
+                        options.getInt("periodDays", 5),
+                        options.getInt("cycleDays", 28),
+                        options.getInt("daysUntilNext", 14),
+                        options.getBoolean("alarmEnabled", false),
+                        2,
+                        1,
+                        options.getInt("alarmHour", 9),
+                        options.getInt("alarmMinute", 0)
+                );
+                byte[] pkt = buildPacket(payload);
+                LOG.info("Writing 0x2B menstrual reminder settings: {}", StringUtils.bytesToHex(pkt));
+                sendWrite("menstrualWrite", pkt);
+                break;
+            }
+            default:
+                break;
+        }
     }
 
     @Override
@@ -1101,16 +1168,55 @@ public class YawellRingDeviceSupport extends AbstractBTLESingleDeviceSupport {
         sendWrite("activityHistoryRequest", activityHistoryRequest);
     }
 
+    private long lastNotifyRefreshMs = 0L;
+
+    private void triggerBackgroundMetricRefresh(boolean fullSync) {
+        if (!isInitialized() || syncInProgress) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        if (now - lastNotifyRefreshMs < 15_000L) {
+            return;
+        }
+        lastNotifyRefreshMs = now;
+        backgroundTasksHandler.post(() -> {
+            if (!isInitialized() || syncInProgress) {
+                return;
+            }
+            if (fullSync) {
+                onFetchRecordedData(RecordedDataTypes.TYPE_SYNC);
+            } else {
+                daysAgo = 0;
+                fetchHistoryHR();
+            }
+        });
+    }
+
     private void fetchHistoryHR() {
         getDevice().setBusyTask(R.string.busy_task_fetch_hr_data, getContext());
         getDevice().sendDeviceUpdateIntent(getContext());
+        if (YawellRingCapabilities.supportsBigDataHr0x75(getDevice())) {
+            byte[] hrBigDataRequest = new byte[]{
+                    YawellRingConstants.CMD_BIG_DATA_V2,
+                    YawellRingConstants.BIG_DATA_TYPE_HEART_RATE,
+                    0x01,
+                    0x00,
+                    (byte) 0xff,
+                    0x00,
+                    (byte) 0xff
+            };
+            LOG.info("Fetch 0x75 big-data HR request sent: {}", StringUtils.bytesToHex(hrBigDataRequest));
+            armSyncTimeout();
+            sendCommand("hrBigDataRequest", hrBigDataRequest);
+            return;
+        }
         syncingDay = Calendar.getInstance();
         if (daysAgo != 0) {
             syncingDay.add(Calendar.DAY_OF_MONTH, 0 - daysAgo);
-            syncingDay.set(Calendar.HOUR_OF_DAY, 0);
-            syncingDay.set(Calendar.MINUTE, 0);
-            syncingDay.set(Calendar.SECOND, 0);
         }
+        syncingDay.set(Calendar.HOUR_OF_DAY, 0);
+        syncingDay.set(Calendar.MINUTE, 0);
+        syncingDay.set(Calendar.SECOND, 0);
         syncingDay.set(Calendar.MILLISECOND, 0);
         ByteBuffer hrHistoryRequestBB = ByteBuffer.allocate(5);
         hrHistoryRequestBB.order(ByteOrder.LITTLE_ENDIAN);

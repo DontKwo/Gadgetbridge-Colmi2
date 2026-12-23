@@ -16,8 +16,15 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>. */
 package nodomain.freeyourgadget.gadgetbridge.devices.yawell.ring
 
+import android.content.Intent
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import nodomain.freeyourgadget.gadgetbridge.R
+import nodomain.freeyourgadget.gadgetbridge.activities.devices.colmi.ColmiMeasureNowActivity
+import nodomain.freeyourgadget.gadgetbridge.activities.devices.colmi.ColmiMenstrualCycleActivity
+import nodomain.freeyourgadget.gadgetbridge.activities.devicesettings.DeviceSettingsPreferenceConst
+import nodomain.freeyourgadget.gadgetbridge.devices.DeviceCardAction
+import nodomain.freeyourgadget.gadgetbridge.devices.cards.ActionCardItem
+import nodomain.freeyourgadget.gadgetbridge.devices.cards.DeviceCardItem
 import nodomain.freeyourgadget.gadgetbridge.model.RecordedDataTypes
 import nodomain.freeyourgadget.gadgetbridge.service.devices.yawell.ring.ColmiIntervalSyncScheduler
 import nodomain.freeyourgadget.gadgetbridge.activities.devicesettings.DeviceSpecificSettingsScreen
@@ -264,6 +271,26 @@ abstract class AbstractYawellRingCoordinator : AbstractBLEDeviceCoordinator() {
                 defaultValue = true,
                 connectedOnly = false,
             )
+            action(
+                key = "colmi_measure_now_action",
+                title = R.string.colmi_measure_now_title,
+                summary = R.string.colmi_measure_now_summary,
+                icon = R.drawable.ic_heartrate,
+                connectedOnly = false,
+            ) { context, _ ->
+                context.startActivity(Intent(context, ColmiMeasureNowActivity::class.java).putExtra(GBDevice.EXTRA_DEVICE, device))
+                true
+            }
+            action(
+                key = "colmi_cycle_tracker_action",
+                title = R.string.colmi_cycle_tracker_title,
+                summary = R.string.colmi_cycle_tracker_summary,
+                icon = R.drawable.ic_calendar_today,
+                connectedOnly = false,
+            ) { context, _ ->
+                context.startActivity(Intent(context, ColmiMenstrualCycleActivity::class.java).putExtra(GBDevice.EXTRA_DEVICE, device))
+                true
+            }
         }
         screen(
             key = DeviceSpecificSettingsScreen.CONNECTION.key,
@@ -404,6 +431,28 @@ abstract class AbstractYawellRingCoordinator : AbstractBLEDeviceCoordinator() {
                 defaultValue = "22:00",
             )
         }
+    }
+
+    override fun getMaxHeartRateMeasurementsGapMinutes(device: GBDevice): Int {
+        val prefs = GBApplication.getDevicePrefs(device)
+        val intervalSeconds = prefs.getLong(DeviceSettingsPreferenceConst.PREF_HEARTRATE_MEASUREMENT_INTERVAL, 0L)
+        val intervalMinutes = (intervalSeconds / 60L).toInt()
+        return maxOf(15, intervalMinutes + 10)
+    }
+
+    override fun getCardItems(device: GBDevice): MutableList<DeviceCardItem> {
+        val items = super.getCardItems(device).toMutableList()
+        items.add(
+            ActionCardItem(
+                DeviceCardAction.forActivity(
+                    R.drawable.ic_heartrate,
+                    R.string.colmi_measure_now_title,
+                    ColmiMeasureNowActivity::class.java
+                ),
+                visible = { it.isInitialized },
+            )
+        )
+        return items
     }
 
     override fun getGattConnectTimeoutMs(device: GBDevice): Long {

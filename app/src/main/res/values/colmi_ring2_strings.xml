@@ -13,6 +13,12 @@
     <string name="colmi_pref_allow_temp_probe_title">Probe temperature history</string>
     <string name="colmi_pref_allow_temp_probe_summary">Query 0x25 skin temperature data during sync even if firmware capability flags omit it</string>
 
+    <string name="colmi_measure_now_title">Measure now</string>
+    <string name="colmi_measure_now_summary">Trigger on-demand HR, SpO2, Stress, or HRV readings (0x69)</string>
+    <string name="colmi_measure_timeout">Timed out waiting for %1$s measurement</string>
+    <string name="colmi_cycle_tracker_title">Cycle &amp; period tracker</string>
+    <string name="colmi_cycle_tracker_summary">Local calendar predictions + optional 0x2B reminder sync</string>
+
     <string-array name="colmi_interval_sync_entries">
         <item>Every 15 minutes (Android min)</item>
         <item>Every 30 minutes</item>

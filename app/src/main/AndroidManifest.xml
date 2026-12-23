@@ -1501,6 +1501,18 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:exported="false"
+            android:name=".activities.devices.colmi.ColmiMeasureNowActivity"
+            android:label="@string/colmi_measure_now_title"
+            android:parentActivityName=".activities.ControlCenterv2" />
+
+        <activity
+            android:exported="false"
+            android:name=".activities.devices.colmi.ColmiMenstrualCycleActivity"
+            android:label="@string/colmi_cycle_tracker_title"
+            android:parentActivityName=".activities.ControlCenterv2" />
+
     </application>
 
     <queries>
