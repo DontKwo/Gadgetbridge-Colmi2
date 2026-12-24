@@ -665,12 +665,6 @@ public class GBDevice implements Parcelable {
         if (mFirmwareVersion2 != null) {
             result.add(new GenericItem(DEVINFO_FW2_VER, mFirmwareVersion2));
         }
-        if (mAddress != null) {
-            result.add(new GenericItem(DEVINFO_ADDR, mAddress));
-        }
-        if (mVolatileAddress != null) {
-            result.add(new GenericItem(DEVINFO_ADDR2, mVolatileAddress));
-        }
         Collections.sort(result);
         return result;
     }

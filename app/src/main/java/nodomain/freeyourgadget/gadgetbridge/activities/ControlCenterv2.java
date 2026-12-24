@@ -600,6 +600,7 @@ public class ControlCenterv2 extends AppCompatActivity
     }
 
     private long lastResumeAutoConnectMs = 0L;
+    private long connectingObservedAtMs = 0L;
 
     private void autoConnectPendingDevicesOnResume() {
         final long now = SystemClock.elapsedRealtime();
@@ -624,10 +625,26 @@ public class ControlCenterv2 extends AppCompatActivity
                 continue;
             }
             final GBDevice.State state = device.getState();
-            if (state == GBDevice.State.NOT_CONNECTED || state == GBDevice.State.WAITING_FOR_RECONNECT) {
-                LOG.info("Triggering auto-connect on resume for {} (state={})", device.getAddress(), state);
-                GBApplication.deviceService(device).connect();
-                triggered = true;
+            if (state == GBDevice.State.CONNECTING) {
+                if (connectingObservedAtMs == 0L) {
+                    connectingObservedAtMs = now;
+                }
+                final long staleMs = device.getDeviceCoordinator().getGattConnectTimeoutMs(device) + 3000L;
+                if (now - connectingObservedAtMs > staleMs) {
+                    LOG.info("Recovering stale CONNECTING auto-connect on resume for {}", device.getAddress());
+                    GBApplication.deviceService(device).connect();
+                    connectingObservedAtMs = now;
+                    triggered = true;
+                }
+            } else {
+                connectingObservedAtMs = 0L;
+                if (state == GBDevice.State.NOT_CONNECTED
+                        || state == GBDevice.State.WAITING_FOR_RECONNECT
+                        || state == GBDevice.State.WAITING_FOR_SCAN) {
+                    LOG.info("Triggering auto-connect on resume for {} (state={})", device.getAddress(), state);
+                    GBApplication.deviceService(device).connect();
+                    triggered = true;
+                }
             }
         }
         if (triggered) {

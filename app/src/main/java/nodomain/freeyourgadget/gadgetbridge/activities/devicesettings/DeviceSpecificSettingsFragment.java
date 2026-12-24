@@ -796,7 +796,7 @@ public class DeviceSpecificSettingsFragment extends AbstractPreferenceFragment i
                     }
                     final String name = Objects.requireNonNullElse(bluetoothDevice.getName(), requireContext().getString(R.string.unknown));
                     entries.add(name);
-                    entrySubtitles.add(bluetoothDevice.getAddress());
+                    entrySubtitles.add(null);
                     entryValues.add(bluetoothDevice.getAddress());
                 }
 

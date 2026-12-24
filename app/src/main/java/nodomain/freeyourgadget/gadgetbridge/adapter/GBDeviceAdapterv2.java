@@ -947,13 +947,27 @@ public class GBDeviceAdapterv2 extends ListAdapter<GBDevice, GBDeviceAdapterv2.V
             if (device.getModel() != null) {
                 deviceName = deviceName + " " + device.getModel();
                 if (!isUniqueDeviceName(device, deviceName)) {
-                    deviceName = deviceName + " " + device.getShortAddress();
+                    deviceName = disambiguateDeviceName(device, deviceName);
                 }
             } else {
-                deviceName = deviceName + " " + device.getShortAddress();
+                deviceName = disambiguateDeviceName(device, deviceName);
             }
         }
         return deviceName;
+    }
+
+    private String disambiguateDeviceName(GBDevice device, String baseName) {
+        int suffix = 1;
+        for (int i = 0; i < deviceList.size(); i++) {
+            GBDevice item = deviceList.get(i);
+            if (item == device) {
+                return suffix == 1 ? baseName : baseName + " (" + suffix + ")";
+            }
+            if (baseName.equals(item.getAliasOrName())) {
+                suffix++;
+            }
+        }
+        return baseName;
     }
 
     private boolean isUniqueDeviceName(GBDevice device, String deviceName) {

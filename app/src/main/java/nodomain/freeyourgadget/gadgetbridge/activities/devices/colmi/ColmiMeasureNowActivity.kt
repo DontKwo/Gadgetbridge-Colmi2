@@ -36,7 +36,7 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * On-demand sensor measurement activity for Colmi / Yawell rings (CMD 0x69 / 0x6A).
+ * On-demand sensor measurement activity for Colmi / Yawell rings (CMD 0x69 / 0x6A & 0x25 temp sync).
  */
 class ColmiMeasureNowActivity : AbstractGBActivity() {
 
@@ -50,12 +50,32 @@ class ColmiMeasureNowActivity : AbstractGBActivity() {
 
     private val handler = Handler(Looper.getMainLooper())
     private var activeType: Int = 0
+    private val batchQueue = ArrayDeque<Int>()
+    private val batchResults = mutableListOf<String>()
+    private var batchTotal = 0
+    private var batchTempPending = false
+
+    private val measureAllSequence = listOf(
+        YawellRingConstants.MEASURE_TYPE_HEART_RATE,
+        YawellRingConstants.MEASURE_TYPE_SPO2,
+        YawellRingConstants.MEASURE_TYPE_STRESS,
+        YawellRingConstants.MEASURE_TYPE_HRV
+    )
 
     private val timeoutRunnable = Runnable {
         if (activeType != 0) {
             val timedOutType = activeType
-            stopActiveMeasurement(sendStopCommand = true)
-            statusText.text = getString(R.string.colmi_measure_timeout, labelForType(timedOutType))
+            stopActiveMeasurement(sendStopCommand = true, cancelBatch = false)
+            if (batchTotal > 0) {
+                batchResults.add("${labelForType(timedOutType)}: timed out")
+                advanceBatchAfterDelay()
+            } else {
+                statusText.text = getString(R.string.colmi_measure_timeout, labelForType(timedOutType))
+            }
+        } else if (batchTempPending) {
+            batchTempPending = false
+            batchResults.add("Temp: no 0x25 reply")
+            finishBatch()
         }
     }
 
@@ -63,6 +83,32 @@ class ColmiMeasureNowActivity : AbstractGBActivity() {
         override fun onReceive(context: Context, intent: Intent) {
             val address = intent.getStringExtra(YawellRingConstants.EXTRA_DEVICE_ADDRESS)
             if (address != null && address != device.address) return
+
+            if (intent.action == YawellRingConstants.ACTION_COLMI_TEMP_SYNC_RESULT) {
+                val sampleCount = intent.getIntExtra(YawellRingConstants.EXTRA_TEMP_SAMPLE_COUNT, 0)
+                val packetLen = intent.getIntExtra(YawellRingConstants.EXTRA_TEMP_PACKET_LEN, 0)
+                handler.removeCallbacks(timeoutRunnable)
+                val summary = if (sampleCount > 0) {
+                    "Temp: synced $sampleCount sample(s)"
+                } else {
+                    "Temp: empty 0x25 log (len=$packetLen)"
+                }
+                if (batchTempPending) {
+                    batchTempPending = false
+                    batchResults.add(summary)
+                    finishBatch()
+                } else if (activeType == 0 && batchTotal == 0) {
+                    setBusyUi(false)
+                    statusText.text = if (sampleCount > 0) {
+                        "Temperature sync complete ($sampleCount sample(s) saved)"
+                    } else {
+                        "Temperature packet received (len=$packetLen) with 0 non-zero readings"
+                    }
+                    resultText.text = summary
+                }
+                refreshSavedReadings()
+                return
+            }
 
             val type = intent.getIntExtra(YawellRingConstants.EXTRA_MEASURE_TYPE, 0)
             val errorCode = intent.getIntExtra(YawellRingConstants.EXTRA_MEASURE_ERROR, 0)
@@ -73,24 +119,38 @@ class ColmiMeasureNowActivity : AbstractGBActivity() {
 
             handler.removeCallbacks(timeoutRunnable)
             if (errorCode != 0) {
-                activeType = 0
-                setBusyUi(false)
                 val reason = when (errorCode) {
                     1 -> getString(R.string.smart_ring_measurement_error_worn_incorrectly)
                     2 -> "Ring busy or could not obtain a clean reading (code 2)"
                     else -> getString(R.string.smart_ring_measurement_error_unknown, errorCode)
                 }
-                statusText.text = "${labelForType(type)} error: $reason"
+                activeType = 0
+                if (batchTotal > 0) {
+                    batchResults.add("${labelForType(type)}: err $errorCode")
+                    resultText.text = batchResults.joinToString(" · ")
+                    advanceBatchAfterDelay()
+                } else {
+                    setBusyUi(false)
+                    statusText.text = "${labelForType(type)} error: $reason"
+                }
                 return
             }
 
             if (value > 0) {
                 activeType = 0
-                setBusyUi(false)
-                val timeStr = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(timestamp))
-                resultText.text = "${formatValue(type, value)} (saved at $timeStr)"
-                statusText.text = "${labelForType(type)} complete and saved"
-                refreshSavedReadings()
+                val formatted = formatValue(type, value)
+                if (batchTotal > 0) {
+                    batchResults.add("${labelForType(type)}: $formatted")
+                    resultText.text = batchResults.joinToString(" · ")
+                    refreshSavedReadings()
+                    advanceBatchAfterDelay()
+                } else {
+                    setBusyUi(false)
+                    val timeStr = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(timestamp))
+                    resultText.text = "$formatted (saved at $timeStr)"
+                    statusText.text = "${labelForType(type)} complete and saved"
+                    refreshSavedReadings()
+                }
             }
         }
     }
@@ -126,13 +186,13 @@ class ColmiMeasureNowActivity : AbstractGBActivity() {
         }
         statusText = TextView(this).apply {
             text = if (device.isInitialized) {
-                "Select a metric below to trigger an on-demand measurement on the ring."
+                "Select Measure All or an individual sensor below to trigger an on-demand reading."
             } else {
                 "Ring is currently disconnected. Connect the ring first to measure."
             }
         }
         resultText = TextView(this).apply {
-            textSize = 22f
+            textSize = 20f
             setPadding(0, (8 * dp).toInt(), 0, (8 * dp).toInt())
             text = "--"
         }
@@ -144,7 +204,7 @@ class ColmiMeasureNowActivity : AbstractGBActivity() {
             text = getString(R.string.cancel)
             visibility = View.GONE
             setOnClickListener {
-                stopActiveMeasurement(sendStopCommand = true)
+                stopActiveMeasurement(sendStopCommand = true, cancelBatch = true)
                 statusText.text = "Measurement stopped"
             }
         }
@@ -154,6 +214,18 @@ class ColmiMeasureNowActivity : AbstractGBActivity() {
         statusInner.addView(stopButton)
         statusCard.addView(statusInner)
         container.addView(statusCard)
+
+        val measureAllBtn = MaterialButton(this).apply {
+            text = getString(R.string.colmi_measure_all_button)
+            minimumHeight = (50 * dp).toInt()
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = (10 * dp).toInt() }
+            setOnClickListener { startMeasureAll() }
+        }
+        metricButtons.add(measureAllBtn)
+        container.addView(measureAllBtn)
 
         val actions = listOf(
             YawellRingConstants.MEASURE_TYPE_HEART_RATE to "Measure Heart Rate (0x69 0x01)",
@@ -169,15 +241,27 @@ class ColmiMeasureNowActivity : AbstractGBActivity() {
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT
                 ).apply { bottomMargin = (8 * dp).toInt() }
-                setOnClickListener { startMeasurement(type) }
+                setOnClickListener { startSingleMeasurement(type) }
             }
             metricButtons.add(btn)
             container.addView(btn)
         }
 
+        val syncTempBtn = MaterialButton(this).apply {
+            text = getString(R.string.colmi_sync_temp_button)
+            minimumHeight = (48 * dp).toInt()
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = (10 * dp).toInt() }
+            setOnClickListener { triggerTempSync() }
+        }
+        metricButtons.add(syncTempBtn)
+        container.addView(syncTempBtn)
+
         val tempNote = TextView(this).apply {
             setPadding(0, (4 * dp).toInt(), 0, gap)
-            text = "Skin temperature note: Colmi's 0x69 on-demand protocol does not define a live skin temperature trigger; temperature is logged periodically and fetched via Sync (0x25). Detected temp flag: ${YawellRingCapabilities.supportsTemperature(device)}."
+            text = "Skin temperature note: Colmi's 0x69 on-demand protocol does not define a live skin temperature trigger; temperature is logged periodically (0x3A) and downloaded via Sync (0x25). Detected temp flag: ${YawellRingCapabilities.supportsTemperature(device)}."
         }
         container.addView(tempNote)
 
@@ -196,41 +280,134 @@ class ColmiMeasureNowActivity : AbstractGBActivity() {
 
     override fun onStart() {
         super.onStart()
-        LocalBroadcastManager.getInstance(this).registerReceiver(
-            resultReceiver,
-            IntentFilter(YawellRingConstants.ACTION_COLMI_MEASURE_RESULT)
-        )
+        val filter = IntentFilter().apply {
+            addAction(YawellRingConstants.ACTION_COLMI_MEASURE_RESULT)
+            addAction(YawellRingConstants.ACTION_COLMI_TEMP_SYNC_RESULT)
+        }
+        LocalBroadcastManager.getInstance(this).registerReceiver(resultReceiver, filter)
     }
 
     override fun onStop() {
         super.onStop()
         LocalBroadcastManager.getInstance(this).unregisterReceiver(resultReceiver)
-        handler.removeCallbacks(timeoutRunnable)
+        stopActiveMeasurement(sendStopCommand = true, cancelBatch = true)
     }
 
-    private fun startMeasurement(type: Int) {
+    private fun startMeasureAll() {
         if (!device.isInitialized) {
             GB.toast(this, "Connect the ring first", Toast.LENGTH_SHORT, GB.WARN)
             return
         }
+        batchQueue.clear()
+        batchResults.clear()
+        batchTempPending = false
+        measureAllSequence.forEach { batchQueue.addLast(it) }
+        batchTotal = batchQueue.size
+        resultText.text = "..."
+        setBusyUi(true)
+        runNextBatchStep()
+    }
+
+    private fun runNextBatchStep() {
+        val next = batchQueue.removeFirstOrNull()
+        if (next != null) {
+            val step = batchTotal - batchQueue.size
+            activeType = next
+            statusText.text = "Measure all ($step/$batchTotal): ${labelForType(next)} — keep finger still..."
+            sendMeasureStart(next)
+            handler.removeCallbacks(timeoutRunnable)
+            handler.postDelayed(timeoutRunnable, 45_000L)
+        } else if (YawellRingCapabilities.supportsTemperature(device)) {
+            batchTempPending = true
+            statusText.text = "Fetching 0x25 skin temperature log..."
+            val args = Bundle().apply {
+                putString(YawellRingConstants.EXTRA_TEST_ACTION, YawellRingConstants.TEST_ACTION_TEMP_SYNC)
+            }
+            GBApplication.deviceService(device).onTestNewFunction(args)
+            handler.removeCallbacks(timeoutRunnable)
+            handler.postDelayed(timeoutRunnable, 8_000L)
+        } else {
+            finishBatch()
+        }
+    }
+
+    private fun advanceBatchAfterDelay() {
+        handler.postDelayed({
+            if (batchTotal > 0) {
+                runNextBatchStep()
+            }
+        }, 700L)
+    }
+
+    private fun finishBatch() {
+        batchTotal = 0
+        batchTempPending = false
+        activeType = 0
+        setBusyUi(false)
+        statusText.text = "Measure all complete"
+        if (batchResults.isNotEmpty()) {
+            resultText.text = batchResults.joinToString("\n")
+        }
+        refreshSavedReadings()
+    }
+
+    private fun startSingleMeasurement(type: Int) {
+        if (!device.isInitialized) {
+            GB.toast(this, "Connect the ring first", Toast.LENGTH_SHORT, GB.WARN)
+            return
+        }
+        batchQueue.clear()
+        batchResults.clear()
+        batchTotal = 0
+        batchTempPending = false
         activeType = type
         setBusyUi(true)
         resultText.text = "..."
         statusText.text = "Measuring ${labelForType(type)} — keep finger still on ring sensor..."
+        sendMeasureStart(type)
+        handler.removeCallbacks(timeoutRunnable)
+        handler.postDelayed(timeoutRunnable, 45_000L)
+    }
+
+    private fun triggerTempSync() {
+        if (!device.isInitialized) {
+            GB.toast(this, "Connect the ring first", Toast.LENGTH_SHORT, GB.WARN)
+            return
+        }
+        batchQueue.clear()
+        batchResults.clear()
+        batchTotal = 0
+        activeType = 0
+        batchTempPending = false
+        setBusyUi(true)
+        resultText.text = "..."
+        statusText.text = "Requesting 0x25 skin temperature log..."
+        val args = Bundle().apply {
+            putString(YawellRingConstants.EXTRA_TEST_ACTION, YawellRingConstants.TEST_ACTION_TEMP_SYNC)
+        }
+        GBApplication.deviceService(device).onTestNewFunction(args)
+        handler.removeCallbacks(timeoutRunnable)
+        handler.postDelayed(timeoutRunnable, 8_000L)
+    }
+
+    private fun sendMeasureStart(type: Int) {
         val args = Bundle().apply {
             putString(YawellRingConstants.EXTRA_TEST_ACTION, YawellRingConstants.TEST_ACTION_MEASURE_START)
             putInt(YawellRingConstants.EXTRA_MEASURE_TYPE, type)
         }
         GBApplication.deviceService(device).onTestNewFunction(args)
-        handler.removeCallbacks(timeoutRunnable)
-        handler.postDelayed(timeoutRunnable, 45_000L)
     }
 
-    private fun stopActiveMeasurement(sendStopCommand: Boolean) {
+    private fun stopActiveMeasurement(sendStopCommand: Boolean, cancelBatch: Boolean) {
         val typeToStop = activeType
         activeType = 0
-        handler.removeCallbacks(timeoutRunnable)
-        setBusyUi(false)
+        handler.removeCallbacksAndMessages(null)
+        if (cancelBatch) {
+            batchQueue.clear()
+            batchTotal = 0
+            batchTempPending = false
+            setBusyUi(false)
+        }
         if (sendStopCommand && typeToStop != 0 && device.isInitialized) {
             val args = Bundle().apply {
                 putString(YawellRingConstants.EXTRA_TEST_ACTION, YawellRingConstants.TEST_ACTION_MEASURE_STOP)

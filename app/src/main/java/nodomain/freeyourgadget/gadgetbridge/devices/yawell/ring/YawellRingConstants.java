@@ -107,22 +107,25 @@ public class YawellRingConstants {
     public static final int MEASURE_TYPE_HRV = 0x0a;
 
     public static final String ACTION_COLMI_MEASURE_RESULT = "nodomain.freeyourgadget.gadgetbridge.COLMI_MEASURE_RESULT";
+    public static final String ACTION_COLMI_TEMP_SYNC_RESULT = "nodomain.freeyourgadget.gadgetbridge.COLMI_TEMP_SYNC_RESULT";
     public static final String ACTION_COLMI_MENSTRUAL_SETTINGS = "nodomain.freeyourgadget.gadgetbridge.COLMI_MENSTRUAL_SETTINGS";
     public static final String EXTRA_DEVICE_ADDRESS = "colmi_device_address";
     public static final String EXTRA_MEASURE_TYPE = "colmi_measure_type";
     public static final String EXTRA_MEASURE_ERROR = "colmi_measure_error";
     public static final String EXTRA_MEASURE_VALUE = "colmi_measure_value";
     public static final String EXTRA_MEASURE_TIMESTAMP = "colmi_measure_timestamp";
+    public static final String EXTRA_TEMP_SAMPLE_COUNT = "colmi_temp_sample_count";
+    public static final String EXTRA_TEMP_PACKET_LEN = "colmi_temp_packet_len";
     public static final String EXTRA_MENSTRUAL_SUMMARY = "colmi_menstrual_summary";
 
     public static final String EXTRA_TEST_ACTION = "colmi_test_action";
     public static final String TEST_ACTION_MEASURE_START = "measure_start";
     public static final String TEST_ACTION_MEASURE_STOP = "measure_stop";
+    public static final String TEST_ACTION_TEMP_SYNC = "temp_sync";
     public static final String TEST_ACTION_MENSTRUAL_READ = "menstrual_read";
     public static final String TEST_ACTION_MENSTRUAL_WRITE = "menstrual_write";
     public static final String TEST_ACTION_RAW_SENSOR_START = "raw_sensor_start";
     public static final String TEST_ACTION_RAW_SENSOR_STOP = "raw_sensor_stop";
-    public static final String TEST_ACTION_PROBE_HID = "probe_hid";
 
     public static final String ACTION_COLMI_PACKET_LOGGED = "nodomain.freeyourgadget.gadgetbridge.COLMI_PACKET_LOGGED";
     public static final String ACTION_COLMI_RAW_SENSOR = "nodomain.freeyourgadget.gadgetbridge.COLMI_RAW_SENSOR";

@@ -70,7 +70,7 @@ class DeviceCandidateDetailsActivity : AbstractGBActivity(), MenuProvider {
             DeviceHelper.getInstance().resolveDeviceType(candidate).deviceCoordinator.defaultIconResource
         )
         binding.deviceCandidateDetailsName.text = candidate.name
-        binding.deviceCandidateDetailsAddress.text = candidate.macAddress
+        binding.deviceCandidateDetailsAddress.visibility = View.GONE
         binding.deviceCandidateDetailsReadGatt.visibility = if (canConnectGatt()) View.VISIBLE else View.GONE
         binding.deviceCandidateDetailsReadGatt.setOnClickListener { connectGatt() }
         scanSections = buildScanSections()

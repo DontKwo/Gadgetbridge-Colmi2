@@ -87,6 +87,14 @@ class ColmiIntervalSyncWorker(
                 syncDone.await()
             }
 
+            if (completed == true && !wasConnected) {
+                // Allow any post-sync scheduled 0x69 / 0x25 auto-queries to finish if due
+                val due = nodomain.freeyourgadget.gadgetbridge.devices.yawell.ring.ColmiSensorSchedulePrefs.getDueMetrics(device)
+                if (due.isNotEmpty()) {
+                    kotlinx.coroutines.delay(due.size.coerceAtMost(5) * 15_000L)
+                }
+            }
+
             // Disconnect after interval sync only if we initiated a fresh connection
             if (!wasConnected) {
                 try {

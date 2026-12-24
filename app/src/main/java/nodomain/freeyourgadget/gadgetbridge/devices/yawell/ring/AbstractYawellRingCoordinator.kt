@@ -236,7 +236,8 @@ abstract class AbstractYawellRingCoordinator : AbstractBLEDeviceCoordinator() {
             icon = R.drawable.ic_health,
         ) {
             heartrateMeasurementInterval(
-                heartRateMeasurementIntervals
+                heartRateMeasurementIntervals,
+                connectedOnly = false,
             )
             switchSetting(
                 key = "heartrate_stress_monitoring",
@@ -244,6 +245,7 @@ abstract class AbstractYawellRingCoordinator : AbstractBLEDeviceCoordinator() {
                 summary = R.string.prefs_stress_monitoring_description,
                 icon = R.drawable.ic_mood_bad,
                 defaultValue = false,
+                connectedOnly = false,
             )
             switchSetting(
                 key = "spo2_all_day_monitoring_enabled",
@@ -251,6 +253,7 @@ abstract class AbstractYawellRingCoordinator : AbstractBLEDeviceCoordinator() {
                 summary = R.string.prefs_spo2_monitoring_description,
                 icon = R.drawable.ic_spo2,
                 defaultValue = false,
+                connectedOnly = false,
             )
             switchSetting(
                 key = "hrv_all_day_monitoring_enabled",
@@ -258,6 +261,7 @@ abstract class AbstractYawellRingCoordinator : AbstractBLEDeviceCoordinator() {
                 summary = R.string.prefs_hrv_monitoring_description,
                 icon = R.drawable.ic_show_chart,
                 defaultValue = false,
+                connectedOnly = false,
             )
             switchSetting(
                 key = "continuous_skin_temperature_measurement",
@@ -265,6 +269,7 @@ abstract class AbstractYawellRingCoordinator : AbstractBLEDeviceCoordinator() {
                 icon = R.drawable.ic_temperature,
                 defaultValue = false,
                 visibleWhen = { supportsContinuousTemperature(device) },
+                connectedOnly = false,
             )
             switchSetting(
                 key = YawellRingCapabilities.PREF_ALLOW_TEMP_PROBE,
@@ -272,6 +277,58 @@ abstract class AbstractYawellRingCoordinator : AbstractBLEDeviceCoordinator() {
                 summary = R.string.colmi_pref_allow_temp_probe_summary,
                 icon = R.drawable.ic_temperature,
                 defaultValue = true,
+                connectedOnly = false,
+            )
+            info(
+                key = "colmi_query_schedule_info",
+                title = R.string.colmi_query_schedule_info_title,
+                summary = R.string.colmi_query_schedule_info_summary,
+                icon = R.drawable.ic_timer,
+                connectedOnly = false,
+            )
+            list(
+                key = ColmiSensorSchedulePrefs.PREF_QUERY_HR_MINUTES,
+                title = R.string.colmi_query_hr_title,
+                icon = R.drawable.ic_heartrate,
+                defaultValue = "0",
+                entriesRes = R.array.colmi_sensor_query_entries,
+                entryValuesRes = R.array.colmi_sensor_query_values,
+                connectedOnly = false,
+            )
+            list(
+                key = ColmiSensorSchedulePrefs.PREF_QUERY_SPO2_MINUTES,
+                title = R.string.colmi_query_spo2_title,
+                icon = R.drawable.ic_spo2,
+                defaultValue = "0",
+                entriesRes = R.array.colmi_sensor_query_entries,
+                entryValuesRes = R.array.colmi_sensor_query_values,
+                connectedOnly = false,
+            )
+            list(
+                key = ColmiSensorSchedulePrefs.PREF_QUERY_STRESS_MINUTES,
+                title = R.string.colmi_query_stress_title,
+                icon = R.drawable.ic_mood_bad,
+                defaultValue = "0",
+                entriesRes = R.array.colmi_sensor_query_entries,
+                entryValuesRes = R.array.colmi_sensor_query_values,
+                connectedOnly = false,
+            )
+            list(
+                key = ColmiSensorSchedulePrefs.PREF_QUERY_HRV_MINUTES,
+                title = R.string.colmi_query_hrv_title,
+                icon = R.drawable.ic_show_chart,
+                defaultValue = "0",
+                entriesRes = R.array.colmi_sensor_query_entries,
+                entryValuesRes = R.array.colmi_sensor_query_values,
+                connectedOnly = false,
+            )
+            list(
+                key = ColmiSensorSchedulePrefs.PREF_QUERY_TEMP_MINUTES,
+                title = R.string.colmi_query_temp_title,
+                icon = R.drawable.ic_temperature,
+                defaultValue = "0",
+                entriesRes = R.array.colmi_sensor_query_entries,
+                entryValuesRes = R.array.colmi_sensor_query_values,
                 connectedOnly = false,
             )
             action(
@@ -625,7 +682,8 @@ abstract class AbstractYawellRingCoordinator : AbstractBLEDeviceCoordinator() {
         val prefs = GBApplication.getDevicePrefs(device)
         val intervalSeconds = prefs.getLong(DeviceSettingsPreferenceConst.PREF_HEARTRATE_MEASUREMENT_INTERVAL, 0L)
         val intervalMinutes = (intervalSeconds / 60L).toInt()
-        return maxOf(15, intervalMinutes + 10)
+        val phoneQueryMinutes = ColmiSensorSchedulePrefs.getIntervalMinutes(device, ColmiSensorSchedulePrefs.Metric.HEART_RATE)
+        return maxOf(15, maxOf(intervalMinutes, phoneQueryMinutes) + 10)
     }
 
     override fun getCardItems(device: GBDevice): MutableList<DeviceCardItem> {

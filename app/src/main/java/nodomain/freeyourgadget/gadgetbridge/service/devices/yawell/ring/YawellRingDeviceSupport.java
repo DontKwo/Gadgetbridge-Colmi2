@@ -23,6 +23,7 @@ import android.bluetooth.BluetoothGatt;
 import android.bluetooth.BluetoothGattCharacteristic;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -34,6 +35,7 @@ import androidx.localbroadcastmanager.content.LocalBroadcastManager;
 import nodomain.freeyourgadget.gadgetbridge.devices.yawell.ring.ColmiHealthAlertEvaluator;
 import nodomain.freeyourgadget.gadgetbridge.devices.yawell.ring.ColmiPacketDecoder;
 import nodomain.freeyourgadget.gadgetbridge.devices.yawell.ring.ColmiPacketLogger;
+import nodomain.freeyourgadget.gadgetbridge.devices.yawell.ring.ColmiSensorSchedulePrefs;
 import nodomain.freeyourgadget.gadgetbridge.devices.yawell.ring.YawellRingCapabilities;
 import nodomain.freeyourgadget.gadgetbridge.devices.yawell.ring.YawellRingSyncPrefs;
 import nodomain.freeyourgadget.gadgetbridge.model.GenericItem;
@@ -43,12 +45,14 @@ import org.slf4j.LoggerFactory;
 
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.GregorianCalendar;
 import java.util.List;
 import java.util.Objects;
+import java.util.Queue;
 import java.util.Timer;
 import java.util.TimerTask;
 import java.util.UUID;
@@ -110,8 +114,18 @@ public class YawellRingDeviceSupport extends AbstractBTLESingleDeviceSupport {
     // The ring sometimes never answers a history request. Without a timeout the device stays
     // busy forever, and ServiceDeviceSupport then drops every call and notification.
     private static final int SYNC_TIMEOUT = 30000;
+    private static final long AUTO_QUERY_CHECK_INTERVAL_MS = 60_000L;
+    private static final long AUTO_QUERY_METRIC_TIMEOUT_MS = 45_000L;
     private final Runnable syncTimeoutRunnable = this::onSyncTimeout;
+    private final Runnable autoQueryTickerRunnable = this::onAutoQueryTick;
+    private final Runnable autoQueryTimeoutRunnable = this::onAutoQueryMetricTimeout;
     private boolean syncInProgress = false;
+    private boolean hrvSyncStageActive = false;
+    private boolean standaloneTempSync = false;
+    private volatile boolean rawSensorStreamActive = false;
+    private final Queue<ColmiSensorSchedulePrefs.Metric> autoQueryQueue = new ArrayDeque<>();
+    @Nullable
+    private ColmiSensorSchedulePrefs.Metric autoQueryActiveMetric = null;
 
     private int bigDataPacketSize;
     private ByteBuffer bigDataPacket;
@@ -140,6 +154,16 @@ public class YawellRingDeviceSupport extends AbstractBTLESingleDeviceSupport {
     @Override
     public void dispose() {
         synchronized (ConnectionMonitor) {
+            if (rawSensorStreamActive && isConnected()) {
+                try {
+                    byte[] stopPkt = buildPacket(new byte[]{YawellRingConstants.CMD_RAW_SENSOR, 0x02});
+                    sendWrite("rawSensorStopOnDispose", stopPkt);
+                } catch (Exception ignored) {
+                }
+            }
+            rawSensorStreamActive = false;
+            autoQueryQueue.clear();
+            autoQueryActiveMetric = null;
             backgroundTasksHandler.removeCallbacksAndMessages(null);
 
             LOG.info("Stopping live activity timeout scheduler");
@@ -205,9 +229,16 @@ public class YawellRingDeviceSupport extends AbstractBTLESingleDeviceSupport {
     }
 
     private void postConnectInitialization() {
+        if (getCharacteristic(YawellRingConstants.CHARACTERISTIC_NOTIFY_V1) == null
+                || getCharacteristic(YawellRingConstants.CHARACTERISTIC_WRITE) == null) {
+            LOG.warn("Missing required UART V1 characteristics after connect; disconnecting to force clean discovery");
+            disconnect();
+            return;
+        }
         setPhoneName();
         setDateTime();
         setUserPreferences();
+        pushSavedHealthSettingsToRing();
         requestBatteryInfo();
         requestSettingsFromRing();
         if (getDevice().getDeviceCoordinator().getAlarmSlotCount(getDevice()) > 0) {
@@ -220,6 +251,34 @@ public class YawellRingDeviceSupport extends AbstractBTLESingleDeviceSupport {
                     onFetchRecordedData(RecordedDataTypes.TYPE_SYNC);
                 }
             }, 800);
+        }
+        scheduleNextAutoQueryTick();
+    }
+
+    private void pushSavedHealthSettingsToRing() {
+        final SharedPreferences prefs = GBApplication.getDeviceSpecificSharedPrefs(getDevice().getAddress());
+        if (prefs == null) {
+            return;
+        }
+        final String[] healthKeys = new String[]{
+                DeviceSettingsPreferenceConst.PREF_HEARTRATE_MEASUREMENT_INTERVAL,
+                DeviceSettingsPreferenceConst.PREF_SPO2_ALL_DAY_MONITORING,
+                DeviceSettingsPreferenceConst.PREF_HEARTRATE_STRESS_MONITORING,
+                DeviceSettingsPreferenceConst.PREF_HRV_ALL_DAY_MONITORING,
+                DeviceSettingsPreferenceConst.PREF_TEMPERATURE_ALL_DAY_MONITORING
+        };
+        for (String key : healthKeys) {
+            if (prefs.contains(key)) {
+                onSendConfiguration(key);
+            }
+        }
+        if (ColmiSensorSchedulePrefs.getIntervalMinutes(getDevice(), ColmiSensorSchedulePrefs.Metric.TEMPERATURE) > 0
+                && !prefs.contains(DeviceSettingsPreferenceConst.PREF_TEMPERATURE_ALL_DAY_MONITORING)) {
+            byte[] tempPrefsPacket = buildPacket(new byte[]{
+                    YawellRingConstants.CMD_AUTO_TEMP_PREF, 0x03, YawellRingConstants.PREF_WRITE, 0x01
+            });
+            LOG.info("Enabling 0x3A ring temperature logging for scheduled temp sync: {}", StringUtils.bytesToHex(tempPrefsPacket));
+            sendWrite("tempPreferenceAutoEnable", tempPrefsPacket);
         }
     }
 
@@ -418,6 +477,7 @@ public class YawellRingDeviceSupport extends AbstractBTLESingleDeviceSupport {
                     break;
                 case YawellRingConstants.CMD_MANUAL_HEART_RATE:
                     YawellRingPacketHandler.liveHeartRate(getDevice(), getContext(), value);
+                    onManualMeasurePacketForAutoQuery(value);
                     break;
                 case YawellRingConstants.CMD_REALTIME_HEART_RATE:
                     YawellRingPacketHandler.realtimeHeartRate(getDevice(), getContext(), liveActivityContext, value);
@@ -514,11 +574,28 @@ public class YawellRingDeviceSupport extends AbstractBTLESingleDeviceSupport {
                         return true;
                     }
                     switch (value[1]) {
-                        case YawellRingConstants.BIG_DATA_TYPE_TEMPERATURE:
-                            YawellRingCapabilities.markTemperatureProbeResult(getDevice(), true);
-                            YawellRingPacketHandler.historicalTemperature(getDevice(), getContext(), value);
-                            fetchRecordedDataFinished(true);
+                        case YawellRingConstants.BIG_DATA_TYPE_TEMPERATURE: {
+                            int tempLen = BLETypeConversions.toUint16(value[2], value[3]);
+                            int savedTempSamples = YawellRingPacketHandler.historicalTemperature(getDevice(), getContext(), value);
+                            if (tempLen >= 50 || savedTempSamples > 0) {
+                                YawellRingCapabilities.markTemperatureProbeResult(getDevice(), true);
+                            }
+                            Intent tempIntent = new Intent(YawellRingConstants.ACTION_COLMI_TEMP_SYNC_RESULT);
+                            tempIntent.putExtra(YawellRingConstants.EXTRA_DEVICE_ADDRESS, getDevice().getAddress());
+                            tempIntent.putExtra(YawellRingConstants.EXTRA_TEMP_SAMPLE_COUNT, savedTempSamples);
+                            tempIntent.putExtra(YawellRingConstants.EXTRA_TEMP_PACKET_LEN, tempLen);
+                            LocalBroadcastManager.getInstance(getContext()).sendBroadcast(tempIntent);
+                            if (syncInProgress) {
+                                fetchRecordedDataFinished(true);
+                            } else if (standaloneTempSync) {
+                                standaloneTempSync = false;
+                                getDevice().unsetBusyTask();
+                                getDevice().sendDeviceUpdateIntent(getContext());
+                                ColmiHealthAlertEvaluator.evaluateAfterSync(getContext(), getDevice());
+                                onTemperatureFinishedForAutoQuery();
+                            }
                             break;
+                        }
                         case YawellRingConstants.BIG_DATA_TYPE_SLEEP:
                             YawellRingPacketHandler.historicalSleep(getDevice(), getContext(), value);
 
@@ -1061,58 +1138,29 @@ public class YawellRingDeviceSupport extends AbstractBTLESingleDeviceSupport {
                 sendWrite("menstrualWrite", pkt);
                 break;
             }
+            case YawellRingConstants.TEST_ACTION_TEMP_SYNC: {
+                standaloneTempSync = true;
+                awaitingTempProbeResponse = true;
+                fetchTemperature();
+                armSyncTimeoutMs(8000L);
+                break;
+            }
             case YawellRingConstants.TEST_ACTION_RAW_SENSOR_START: {
+                rawSensorStreamActive = true;
                 byte[] pkt = buildPacket(new byte[]{YawellRingConstants.CMD_RAW_SENSOR, 0x04, 0x04});
                 LOG.info("Starting 0xA1 raw sensor stream: {}", StringUtils.bytesToHex(pkt));
                 sendWrite("rawSensorStart", pkt);
                 break;
             }
             case YawellRingConstants.TEST_ACTION_RAW_SENSOR_STOP: {
+                rawSensorStreamActive = false;
                 byte[] pkt = buildPacket(new byte[]{YawellRingConstants.CMD_RAW_SENSOR, 0x02});
                 LOG.info("Stopping 0xA1 raw sensor stream: {}", StringUtils.bytesToHex(pkt));
                 sendWrite("rawSensorStop", pkt);
                 break;
             }
-            case YawellRingConstants.TEST_ACTION_PROBE_HID: {
-                probeHidCharacteristics();
-                break;
-            }
             default:
                 break;
-        }
-    }
-
-    private void probeHidCharacteristics() {
-        TransactionBuilder builder = createTransactionBuilder("probeHid0x1812");
-        boolean queuedAny = false;
-        UUID[] readChars = new UUID[]{
-                GattCharacteristic.CHARACTERISTIC_HID_INFORMATION.getUuid(),
-                GattCharacteristic.CHARACTERISTIC_PROTOCOL_MODE.getUuid(),
-                GattCharacteristic.CHARACTERISTIC_REPORT_MAP.getUuid()
-        };
-        for (UUID uuid : readChars) {
-            BluetoothGattCharacteristic ch = getCharacteristic(uuid);
-            if (ch != null) {
-                builder.read(ch);
-                queuedAny = true;
-            }
-        }
-        UUID[] notifyChars = new UUID[]{
-                GattCharacteristic.CHARACTERISTIC_REPORT.getUuid(),
-                GattCharacteristic.CHARACTERISTIC_BOOT_MOUSE_INPUT_REPORT.getUuid()
-        };
-        for (UUID uuid : notifyChars) {
-            BluetoothGattCharacteristic ch = getCharacteristic(uuid);
-            if (ch != null && (ch.getProperties() & BluetoothGattCharacteristic.PROPERTY_NOTIFY) != 0) {
-                builder.notify(ch, true);
-                queuedAny = true;
-            }
-        }
-        if (queuedAny) {
-            LOG.info("Queueing read-only 0x1812 HID characteristic probe");
-            builder.queue();
-        } else {
-            LOG.info("No readable/notifiable 0x1812 HID characteristics exposed in GATT cache");
         }
     }
 
@@ -1162,6 +1210,7 @@ public class YawellRingDeviceSupport extends AbstractBTLESingleDeviceSupport {
             return;
         }
         syncInProgress = true;
+        hrvSyncStageActive = false;
         awaitingHrvResponse = false;
         awaitingTempProbeResponse = false;
         GB.updateTransferNotification(getContext().getString(R.string.busy_task_fetch_activity_data), "", true, 0, getContext());
@@ -1170,11 +1219,12 @@ public class YawellRingDeviceSupport extends AbstractBTLESingleDeviceSupport {
     }
 
     private void maybeFetchTemperatureOrFinish() {
+        hrvSyncStageActive = false;
         awaitingHrvResponse = false;
         if (getDevice().getDeviceCoordinator().supportsTemperatureMeasurement(getDevice())) {
             awaitingTempProbeResponse = true;
             fetchTemperature();
-            armSyncTimeoutMs(3000L);
+            armSyncTimeoutMs(8000L);
         } else {
             fetchRecordedDataFinished(true);
         }
@@ -1182,6 +1232,8 @@ public class YawellRingDeviceSupport extends AbstractBTLESingleDeviceSupport {
 
     private void fetchRecordedDataFinished(boolean success) {
         syncInProgress = false;
+        hrvSyncStageActive = false;
+        standaloneTempSync = false;
         awaitingHrvResponse = false;
         awaitingTempProbeResponse = false;
         backgroundTasksHandler.removeCallbacks(syncTimeoutRunnable);
@@ -1203,6 +1255,9 @@ public class YawellRingDeviceSupport extends AbstractBTLESingleDeviceSupport {
         Intent doneIntent = new Intent(YawellRingSyncPrefs.ACTION_COLMI_SYNC_FINISHED);
         doneIntent.putExtra(YawellRingSyncPrefs.EXTRA_SYNC_SUCCESS, success);
         LocalBroadcastManager.getInstance(getContext()).sendBroadcast(doneIntent);
+        if (success) {
+            backgroundTasksHandler.postDelayed(this::enqueueDueAutoQueriesIfIdle, 1500L);
+        }
     }
 
     /**
@@ -1219,19 +1274,28 @@ public class YawellRingDeviceSupport extends AbstractBTLESingleDeviceSupport {
     }
 
     private void onSyncTimeout() {
-        if (!syncInProgress && !getDevice().isBusy()) {
+        if (!syncInProgress && !standaloneTempSync && !getDevice().isBusy()) {
             return;
         }
-        if (awaitingHrvResponse) {
-            LOG.info("HRV history not answered within probe timeout; continuing to temperature/finish");
+        if (awaitingHrvResponse || hrvSyncStageActive) {
+            LOG.info("HRV history not answered within timeout (daysAgo={}); continuing to temperature/finish", daysAgo);
             awaitingHrvResponse = false;
+            hrvSyncStageActive = false;
             getDevice().unsetBusyTask();
             maybeFetchTemperatureOrFinish();
             return;
         }
         if (awaitingTempProbeResponse) {
-            LOG.info("Temperature history not answered within probe timeout; finishing sync");
-            fetchRecordedDataFinished(true);
+            LOG.info("Temperature history not answered within probe timeout");
+            awaitingTempProbeResponse = false;
+            if (syncInProgress) {
+                fetchRecordedDataFinished(true);
+            } else if (standaloneTempSync) {
+                standaloneTempSync = false;
+                getDevice().unsetBusyTask();
+                getDevice().sendDeviceUpdateIntent(getContext());
+                onTemperatureFinishedForAutoQuery();
+            }
             return;
         }
         LOG.warn("No answer from the ring during sync (busy with {}), aborting it", getDevice().getBusyTask());
@@ -1359,6 +1423,7 @@ public class YawellRingDeviceSupport extends AbstractBTLESingleDeviceSupport {
     }
 
     private void fetchHistoryHRV() {
+        hrvSyncStageActive = true;
         getDevice().sendDeviceUpdateIntent(getContext());
         syncingDay = Calendar.getInstance();
         if (daysAgo != 0) {
@@ -1408,7 +1473,107 @@ public class YawellRingDeviceSupport extends AbstractBTLESingleDeviceSupport {
                 0x02
         };
         LOG.info("Fetch historical temperature data request sent: {}", StringUtils.bytesToHex(temperatureHistoryRequest));
-        armSyncTimeout();
+        armSyncTimeoutMs(8000L);
         sendCommand("temperatureHistoryRequest", temperatureHistoryRequest);
+    }
+
+    private void scheduleNextAutoQueryTick() {
+        backgroundTasksHandler.removeCallbacks(autoQueryTickerRunnable);
+        backgroundTasksHandler.postDelayed(autoQueryTickerRunnable, AUTO_QUERY_CHECK_INTERVAL_MS);
+    }
+
+    private void onAutoQueryTick() {
+        if (!isInitialized()) {
+            return;
+        }
+        enqueueDueAutoQueriesIfIdle();
+        scheduleNextAutoQueryTick();
+    }
+
+    private void enqueueDueAutoQueriesIfIdle() {
+        if (!isInitialized() || syncInProgress || standaloneTempSync || rawSensorStreamActive
+                || autoQueryActiveMetric != null || getDevice().isBusy()) {
+            return;
+        }
+        List<ColmiSensorSchedulePrefs.Metric> due = ColmiSensorSchedulePrefs.getDueMetrics(getDevice(), System.currentTimeMillis());
+        if (due.isEmpty()) {
+            return;
+        }
+        autoQueryQueue.clear();
+        autoQueryQueue.addAll(due);
+        runNextAutoQuery();
+    }
+
+    private void runNextAutoQuery() {
+        backgroundTasksHandler.removeCallbacks(autoQueryTimeoutRunnable);
+        if (!isInitialized() || syncInProgress || rawSensorStreamActive) {
+            autoQueryQueue.clear();
+            autoQueryActiveMetric = null;
+            return;
+        }
+        ColmiSensorSchedulePrefs.Metric next = autoQueryQueue.poll();
+        if (next == null) {
+            autoQueryActiveMetric = null;
+            ColmiHealthAlertEvaluator.evaluateAfterSync(getContext(), getDevice());
+            return;
+        }
+        autoQueryActiveMetric = next;
+        long now = System.currentTimeMillis();
+        ColmiSensorSchedulePrefs.markQueried(getDevice(), next, now);
+        if (next == ColmiSensorSchedulePrefs.Metric.TEMPERATURE) {
+            LOG.info("Scheduled sensor query: fetching 0x25 temperature log");
+            standaloneTempSync = true;
+            awaitingTempProbeResponse = true;
+            fetchTemperature();
+            backgroundTasksHandler.postDelayed(autoQueryTimeoutRunnable, 8000L);
+        } else {
+            LOG.info("Scheduled sensor query: measuring {} (0x69 0x{})", next.getLabel(), Integer.toHexString(next.getMeasureType()));
+            byte[] pkt = buildPacket(new byte[]{YawellRingConstants.CMD_MANUAL_HEART_RATE, (byte) next.getMeasureType(), 0x01});
+            sendWrite("autoQuery_" + next.name(), pkt);
+            backgroundTasksHandler.postDelayed(autoQueryTimeoutRunnable, AUTO_QUERY_METRIC_TIMEOUT_MS);
+        }
+    }
+
+    private void onManualMeasurePacketForAutoQuery(byte[] value) {
+        ColmiSensorSchedulePrefs.Metric active = autoQueryActiveMetric;
+        if (active == null || active == ColmiSensorSchedulePrefs.Metric.TEMPERATURE) {
+            return;
+        }
+        YawellRingPacketHandler.ManualMeasureResult result = YawellRingPacketHandler.decodeManualMeasurePacket(value);
+        if (result == null || result.measureType != active.getMeasureType()) {
+            return;
+        }
+        if (result.errorCode != 0 || result.value > 0) {
+            backgroundTasksHandler.removeCallbacks(autoQueryTimeoutRunnable);
+            autoQueryActiveMetric = null;
+            backgroundTasksHandler.postDelayed(this::runNextAutoQuery, 800L);
+        }
+    }
+
+    private void onTemperatureFinishedForAutoQuery() {
+        if (autoQueryActiveMetric == ColmiSensorSchedulePrefs.Metric.TEMPERATURE) {
+            backgroundTasksHandler.removeCallbacks(autoQueryTimeoutRunnable);
+            autoQueryActiveMetric = null;
+            backgroundTasksHandler.postDelayed(this::runNextAutoQuery, 800L);
+        }
+    }
+
+    private void onAutoQueryMetricTimeout() {
+        ColmiSensorSchedulePrefs.Metric timedOut = autoQueryActiveMetric;
+        if (timedOut == null) {
+            return;
+        }
+        LOG.info("Scheduled sensor query timed out for {}", timedOut.getLabel());
+        autoQueryActiveMetric = null;
+        if (timedOut == ColmiSensorSchedulePrefs.Metric.TEMPERATURE) {
+            standaloneTempSync = false;
+            awaitingTempProbeResponse = false;
+            getDevice().unsetBusyTask();
+            getDevice().sendDeviceUpdateIntent(getContext());
+        } else if (isInitialized()) {
+            byte[] stopPkt = buildPacket(new byte[]{YawellRingConstants.CMD_MANUAL_MEASURE_STOP, (byte) timedOut.getMeasureType(), 0x00, 0x00});
+            sendWrite("autoQueryStop_" + timedOut.name(), stopPkt);
+        }
+        backgroundTasksHandler.postDelayed(this::runNextAutoQuery, 800L);
     }
 }

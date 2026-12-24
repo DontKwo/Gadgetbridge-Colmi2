@@ -79,7 +79,7 @@ public class DeviceCandidateAdapter extends ArrayAdapter<GBDeviceCandidate> {
 
         deviceNameLabel.setText(device.getName());
         deviceTypeLabel.setText(coordinator.getDeviceNameResource());
-        deviceAddressLabel.setText(device.getMacAddress());
+        deviceAddressLabel.setVisibility(View.GONE);
 
         deviceImageView.setImageResource(coordinator.getDefaultIconResource());
 

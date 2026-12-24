@@ -484,16 +484,18 @@ public final class BtLEQueue implements Thread.UncaughtExceptionHandler {
             case 0x81: // 0x81 129 GATT_INTERNAL_ERROR
             case 0x85: // 0x85 133 GATT_ERROR
                 // Bluetooth stack has a fundamental problem:
-            case 0x8: // BluetoothGatt.GATT_INSUFFICIENT_AUTHORIZATION only on API 35
+            case 0x8: // BluetoothGatt.GATT_INSUFFICIENT_AUTHORIZATION / GATT_CONN_TIMEOUT
             case BluetoothGatt.GATT_INSUFFICIENT_AUTHENTICATION:
             case BluetoothGatt.GATT_INSUFFICIENT_ENCRYPTION:
                 // a Bluetooth bonding / pairing issue
                 // some devices report AUTHORIZATION instead of TIMEOUT during connection setup
+            case 0x3e: // GATT_CONN_FAIL_ESTABLISH
             case 0x93: // BluetoothGatt.GATT_CONNECTION_TIMEOUT only on API 35
                 forceDisconnect = true;
                 break;
             default:
-                forceDisconnect = false;
+                // Never call mBluetoothGatt.connect() on a handle that dropped before reaching CONNECTED
+                forceDisconnect = (mGbDevice.getState() == State.CONNECTING);
         }
 
         if (forceDisconnect) {

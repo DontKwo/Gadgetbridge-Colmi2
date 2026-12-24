@@ -137,11 +137,6 @@ class ColmiPacketInspectorActivity : AbstractGBActivity() {
                 if (!paused) refreshList()
             }
         }
-        val probeHidBtn = MaterialButton(this).apply {
-            text = "Probe HID"
-            textSize = 11f
-            setOnClickListener { triggerHidProbe() }
-        }
         val clearBtn = MaterialButton(this).apply {
             text = "Clear"
             textSize = 11f
@@ -158,7 +153,7 @@ class ColmiPacketInspectorActivity : AbstractGBActivity() {
                 exportLauncher.launch("colmi-packets-$stamp.tsv")
             }
         }
-        listOf(pauseButton, probeHidBtn, clearBtn, exportBtn).forEach { btn ->
+        listOf(pauseButton, clearBtn, exportBtn).forEach { btn ->
             val lp = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
                 marginEnd = (4 * dp).toInt()
             }
@@ -191,19 +186,6 @@ class ColmiPacketInspectorActivity : AbstractGBActivity() {
     override fun onStop() {
         super.onStop()
         LocalBroadcastManager.getInstance(this).unregisterReceiver(packetReceiver)
-    }
-
-    private fun triggerHidProbe() {
-        val target = device
-        if (target == null || !target.isInitialized) {
-            GB.toast(this, "Connect and initialize ring first to probe 0x1812 HID", Toast.LENGTH_SHORT, GB.WARN)
-            return
-        }
-        val bundle = Bundle().apply {
-            putString(YawellRingConstants.EXTRA_TEST_ACTION, YawellRingConstants.TEST_ACTION_PROBE_HID)
-        }
-        GBApplication.deviceService(target).onTestNewFunction(bundle)
-        GB.toast(this, "Queued read-only HID (0x1812) probe", Toast.LENGTH_SHORT, GB.INFO)
     }
 
     private fun filteredEntries(): List<ColmiPacketLogger.Entry> {

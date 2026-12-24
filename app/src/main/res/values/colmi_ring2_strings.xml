@@ -14,8 +14,17 @@
     <string name="colmi_pref_allow_temp_probe_summary">Query 0x25 skin temperature data during sync even if firmware capability flags omit it</string>
 
     <string name="colmi_measure_now_title">Measure now</string>
-    <string name="colmi_measure_now_summary">Trigger on-demand HR, SpO2, Stress, or HRV readings (0x69)</string>
+    <string name="colmi_measure_now_summary">Trigger on-demand HR, SpO2, Stress, HRV, or Measure All</string>
+    <string name="colmi_measure_all_button">Measure all (HR, SpO2, Stress, HRV)</string>
+    <string name="colmi_sync_temp_button">Fetch Skin Temperature Log (0x25)</string>
     <string name="colmi_measure_timeout">Timed out waiting for %1$s measurement</string>
+    <string name="colmi_query_schedule_info_title">Auto-query frequencies (while connected)</string>
+    <string name="colmi_query_schedule_info_summary">Ring firmware only supports an on-ring interval for Heart Rate; SpO2, Stress, HRV, and Temperature are on/off on the ring. Set per-sensor phone query intervals below to automatically measure and log each metric at your chosen rate.</string>
+    <string name="colmi_query_hr_title">Auto-query Heart Rate frequency</string>
+    <string name="colmi_query_spo2_title">Auto-query SpO2 frequency</string>
+    <string name="colmi_query_stress_title">Auto-query Stress frequency</string>
+    <string name="colmi_query_hrv_title">Auto-query HRV frequency</string>
+    <string name="colmi_query_temp_title">Auto-sync Skin Temperature frequency</string>
     <string name="colmi_cycle_tracker_title">Cycle &amp; period tracker</string>
     <string name="colmi_cycle_tracker_summary">Local calendar predictions + optional 0x2B reminder sync</string>
 
@@ -95,5 +104,23 @@
         <item>360</item>
         <item>720</item>
         <item>1440</item>
+    </string-array>
+    <string-array name="colmi_sensor_query_entries">
+        <item>Off</item>
+        <item>Every 15 minutes</item>
+        <item>Every 30 minutes</item>
+        <item>Every 1 hour</item>
+        <item>Every 2 hours</item>
+        <item>Every 4 hours</item>
+        <item>Every 6 hours</item>
+    </string-array>
+    <string-array name="colmi_sensor_query_values" translatable="false">
+        <item>0</item>
+        <item>15</item>
+        <item>30</item>
+        <item>60</item>
+        <item>120</item>
+        <item>240</item>
+        <item>360</item>
     </string-array>
 </resources>

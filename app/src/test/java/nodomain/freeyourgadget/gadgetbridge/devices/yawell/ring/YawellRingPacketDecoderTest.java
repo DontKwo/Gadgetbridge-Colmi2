@@ -104,4 +104,54 @@ public class YawellRingPacketDecoderTest {
         assertEquals(72, parsed.get(1).heartRate);
         assertEquals(dayStart + 10 * 60 * 1000L, parsed.get(1).timestampMs);
     }
+
+    @Test
+    public void decodesHistoricalTemperature0x25Samples() {
+        byte[] packet = new byte[56];
+        packet[0] = YawellRingConstants.CMD_BIG_DATA_V2;
+        packet[1] = YawellRingConstants.BIG_DATA_TYPE_TEMPERATURE;
+        packet[2] = 50; // len lo
+        packet[3] = 0;  // len hi
+        packet[6] = 0;  // daysAgo = 0
+        packet[7] = 0x1e;
+        // 00:00 -> raw=142 -> 20 + 14.2 = 34.2 C
+        packet[8] = (byte) 142;
+        // 00:30 -> raw=0 (missing)
+        packet[9] = 0;
+        // 01:00 -> raw=155 -> 20 + 15.5 = 35.5 C
+        packet[10] = (byte) 155;
+
+        Calendar cal = Calendar.getInstance();
+        cal.set(2026, Calendar.DECEMBER, 20, 0, 0, 0);
+        cal.set(Calendar.MILLISECOND, 0);
+        long midnight = cal.getTimeInMillis();
+
+        List<YawellRingPacketHandler.DecodedTemperatureSample> samples =
+                YawellRingPacketHandler.decodeHistoricalTemperature(packet, midnight);
+        assertEquals(2, samples.size());
+        assertEquals(34.2f, samples.get(0).celsius, 0.01f);
+        assertEquals(midnight, samples.get(0).timestampMs);
+        assertEquals(35.5f, samples.get(1).celsius, 0.01f);
+        assertEquals(midnight + 60 * 60 * 1000L, samples.get(1).timestampMs);
+    }
+
+    @Test
+    public void deviceInfosOmitsBluetoothAddresses() {
+        nodomain.freeyourgadget.gadgetbridge.impl.GBDevice device =
+                new nodomain.freeyourgadget.gadgetbridge.impl.GBDevice(
+                        "AA:BB:CC:DD:EE:FF",
+                        "11:22:33:44:55:66",
+                        "COLMI Ring 2",
+                        null,
+                        null,
+                        nodomain.freeyourgadget.gadgetbridge.model.DeviceType.COLMI_R02
+                );
+        for (nodomain.freeyourgadget.gadgetbridge.model.ItemWithDetails item : device.getDeviceInfos()) {
+            assertFalse("ADDR: ".equals(item.getName()));
+            assertFalse("ADDR2: ".equals(item.getName()));
+            String details = item.getDetails() == null ? "" : item.getDetails();
+            assertFalse(details.contains("AA:BB:CC:DD:EE:FF"));
+            assertFalse(details.contains("11:22:33:44:55:66"));
+        }
+    }
 }

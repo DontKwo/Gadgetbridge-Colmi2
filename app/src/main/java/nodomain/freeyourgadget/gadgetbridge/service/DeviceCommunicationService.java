@@ -715,7 +715,7 @@ public class DeviceCommunicationService extends Service implements SharedPrefere
                     if (deviceSupport.isConnecting()) {
                         final Long startedAt = connectingSinceElapsedMs.get(deviceAddress);
                         final long maxConnectingMs = coordinator.getGattConnectTimeoutMs(gbDevice) + 3000L;
-                        final boolean staleConnect = fromExtra && startedAt != null && (SystemClock.elapsedRealtime() - startedAt) > maxConnectingMs;
+                        final boolean staleConnect = fromExtra && (startedAt == null || (SystemClock.elapsedRealtime() - startedAt) > maxConnectingMs);
                         if (staleConnect) {
                             LOG.warn("connectToDevice - {} stuck in CONNECTING for {}ms, resetting DeviceSupport",
                                     deviceAddress, SystemClock.elapsedRealtime() - startedAt);

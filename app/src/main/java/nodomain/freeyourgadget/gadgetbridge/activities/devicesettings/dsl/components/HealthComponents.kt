@@ -33,7 +33,10 @@ import nodomain.freeyourgadget.gadgetbridge.util.healthconnect.HealthConnectUtil
  * Adds a heart rate interval [ListSetting] with key [DeviceSettingsPreferenceConst.PREF_HEARTRATE_MEASUREMENT_INTERVAL].
  * Pass the intervals the device supports.
  */
-fun DeviceSettingsScope.heartrateMeasurementInterval(supported: MutableList<HeartRateCapability.MeasurementInterval?>) {
+fun DeviceSettingsScope.heartrateMeasurementInterval(
+    supported: MutableList<HeartRateCapability.MeasurementInterval?>,
+    connectedOnly: Boolean = true,
+) {
     val intervals = if (supported.isEmpty()) listOf(HeartRateCapability.MeasurementInterval.OFF) else supported
     items.add(
         ListSetting(
@@ -42,7 +45,7 @@ fun DeviceSettingsScope.heartrateMeasurementInterval(supported: MutableList<Hear
             icon = R.drawable.ic_heartrate,
             entries = intervals.map { ListEntry.Res(it!!.intervalSeconds.toString(), it.label) },
             defaultValue = "0",
-            connectedOnly = true,
+            connectedOnly = connectedOnly,
         )
     )
 }

@@ -20,6 +20,7 @@ import static nodomain.freeyourgadget.gadgetbridge.util.DateTimeUtils.formatIso8
 
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.widget.Toast;
 
 import androidx.annotation.NonNull;
@@ -82,11 +83,25 @@ public final class YawellRingPacketHandler {
         return enabled ? (value[3] & 0xff) : 0;
     }
 
+    private static int stressExpectedLastPacket = 4;
+    private static int hrvExpectedLastPacket = 4;
+
+    private static boolean hasUserPreference(YawellRingDeviceSupport support, String key) {
+        if (support == null || support.getDevice() == null) {
+            return false;
+        }
+        SharedPreferences prefs = GBApplication.getDeviceSpecificSharedPrefs(support.getDevice().getAddress());
+        return prefs != null && prefs.contains(key);
+    }
+
     public static void hrIntervalSettings(YawellRingDeviceSupport support, byte[] value) {
         if (value[1] == YawellRingConstants.PREF_WRITE) return;  // ignore empty response when writing setting
         boolean enabled = value[2] == 0x01;
         int minutes = enabled ? (value[3] & 0xff) : 0;
         LOG.info("Received HR interval preference: {} minutes, enabled={}", minutes, enabled);
+        if (hasUserPreference(support, DeviceSettingsPreferenceConst.PREF_HEARTRATE_MEASUREMENT_INTERVAL)) {
+            return;
+        }
         GBDeviceEventUpdatePreferences eventUpdatePreferences = new GBDeviceEventUpdatePreferences();
         eventUpdatePreferences.withPreference(
                 DeviceSettingsPreferenceConst.PREF_HEARTRATE_MEASUREMENT_INTERVAL,
@@ -98,6 +113,9 @@ public final class YawellRingPacketHandler {
     public static void spo2Settings(YawellRingDeviceSupport support, byte[] value) {
         boolean enabled = value[2] == 0x01;
         LOG.info("Received SpO2 preference: {}", enabled ? "enabled" : "disabled");
+        if (hasUserPreference(support, DeviceSettingsPreferenceConst.PREF_SPO2_ALL_DAY_MONITORING)) {
+            return;
+        }
         GBDeviceEventUpdatePreferences eventUpdatePreferences = new GBDeviceEventUpdatePreferences();
         eventUpdatePreferences.withPreference(
                 DeviceSettingsPreferenceConst.PREF_SPO2_ALL_DAY_MONITORING,
@@ -109,6 +127,9 @@ public final class YawellRingPacketHandler {
     public static void stressSettings(YawellRingDeviceSupport support, byte[] value) {
         boolean enabled = value[2] == 0x01;
         LOG.info("Received stress preference: {}", enabled ? "enabled" : "disabled");
+        if (hasUserPreference(support, DeviceSettingsPreferenceConst.PREF_HEARTRATE_STRESS_MONITORING)) {
+            return;
+        }
         GBDeviceEventUpdatePreferences eventUpdatePreferences = new GBDeviceEventUpdatePreferences();
         eventUpdatePreferences.withPreference(
                 DeviceSettingsPreferenceConst.PREF_HEARTRATE_STRESS_MONITORING,
@@ -120,6 +141,9 @@ public final class YawellRingPacketHandler {
     public static void hrvSettings(YawellRingDeviceSupport support, byte[] value) {
         boolean enabled = value[2] == 0x01;
         LOG.info("Received HRV preference: {}", enabled ? "enabled" : "disabled");
+        if (hasUserPreference(support, DeviceSettingsPreferenceConst.PREF_HRV_ALL_DAY_MONITORING)) {
+            return;
+        }
         GBDeviceEventUpdatePreferences eventUpdatePreferences = new GBDeviceEventUpdatePreferences();
         eventUpdatePreferences.withPreference(
                 DeviceSettingsPreferenceConst.PREF_HRV_ALL_DAY_MONITORING,
@@ -131,6 +155,9 @@ public final class YawellRingPacketHandler {
     public static void tempSettings(YawellRingDeviceSupport support, byte[] value) {
         boolean enabled = value[3] == 0x01;
         LOG.info("Received temperature preference: {}", enabled ? "enabled" : "disabled");
+        if (hasUserPreference(support, DeviceSettingsPreferenceConst.PREF_TEMPERATURE_ALL_DAY_MONITORING)) {
+            return;
+        }
         GBDeviceEventUpdatePreferences eventUpdatePreferences = new GBDeviceEventUpdatePreferences();
         eventUpdatePreferences.withPreference(
                 DeviceSettingsPreferenceConst.PREF_TEMPERATURE_ALL_DAY_MONITORING,
@@ -426,7 +453,9 @@ public final class YawellRingPacketHandler {
             device.sendDeviceUpdateIntent(context);
             LOG.info("Empty stress history, sync aborted");
         } else if (stressPacketNr == 0) {
-            LOG.info("Received initial stress history response");
+            int total = value.length >= 3 ? (value[2] & 0xff) : 5;
+            stressExpectedLastPacket = total > 1 ? total - 1 : 4;
+            LOG.info("Received initial stress history response (totalPackets={})", total);
         } else {
             Calendar sampleCal = Calendar.getInstance();
             sampleCal.set(Calendar.SECOND, 0);
@@ -461,7 +490,7 @@ public final class YawellRingPacketHandler {
                     LOG.error("Error acquiring database for recording stress samples", e);
                 }
             }
-            if (stressPacketNr == 4) {
+            if (stressPacketNr >= stressExpectedLastPacket) {
                 device.unsetBusyTask();
                 device.sendDeviceUpdateIntent(context);
             }
@@ -616,7 +645,8 @@ public final class YawellRingPacketHandler {
             device.unsetBusyTask();
             device.sendDeviceUpdateIntent(context);
         } else if (hrvPacketNr == 0) {
-            int packetsTotalNr = value[2];
+            int packetsTotalNr = value.length >= 3 ? (value[2] & 0xff) : 5;
+            hrvExpectedLastPacket = packetsTotalNr > 1 ? packetsTotalNr - 1 : 4;
             LOG.info("HRV history packet {} out of total {}", hrvPacketNr, packetsTotalNr);
         } else {
             LOG.info("HRV history packet {}", hrvPacketNr);
@@ -660,65 +690,87 @@ public final class YawellRingPacketHandler {
                 LOG.error("Error acquiring database for recording HRV samples", e);
             }
 
-            if (hrvPacketNr == 4) {
+            if (hrvPacketNr >= hrvExpectedLastPacket) {
                 device.unsetBusyTask();
                 device.sendDeviceUpdateIntent(context);
             }
         }
     }
 
-    public static void historicalTemperature(@NonNull final GBDevice device,
-                                             @NonNull final Context context,
-                                             @NonNull final byte[] value) {
-        final ArrayList<ColmiTemperatureSample> temperatureSamples = new ArrayList<>();
+    public static final class DecodedTemperatureSample {
+        public final long timestampMs;
+        public final float celsius;
+
+        public DecodedTemperatureSample(long timestampMs, float celsius) {
+            this.timestampMs = timestampMs;
+            this.celsius = celsius;
+        }
+    }
+
+    @NonNull
+    public static List<DecodedTemperatureSample> decodeHistoricalTemperature(@NonNull final byte[] value,
+                                                                           final long todayMidnightMs) {
+        final List<DecodedTemperatureSample> decoded = new ArrayList<>();
+        if (value.length < 6) {
+            return decoded;
+        }
         int length = BLETypeConversions.toUint16(value[2], value[3]);
         if (length < 50) {
-            LOG.info("Received temperature data packet with length {} while expecting 50. Will not try to parse it.", length);
-            return;
+            LOG.info("Received temperature data packet with length {} while expecting >= 50.", length);
+            return decoded;
         }
-        int index = 6; // start of data (day nr, followed by values)
-        int days_ago = -1;
-        while (days_ago != 0 && index - 6 < length) {
-            days_ago = value[index];
+        int end = Math.min(value.length, 6 + length);
+        int index = 6;
+        int daysAgo = -1;
+        while (daysAgo != 0 && index + 2 <= end) {
+            daysAgo = value[index] & 0xff;
+            if (daysAgo > 30) {
+                break;
+            }
             Calendar syncingDay = Calendar.getInstance();
-            syncingDay.add(Calendar.DAY_OF_MONTH, 0 - days_ago);
+            syncingDay.setTimeInMillis(todayMidnightMs);
+            syncingDay.add(Calendar.DAY_OF_MONTH, -daysAgo);
             syncingDay.set(Calendar.MINUTE, 0);
             syncingDay.set(Calendar.SECOND, 0);
             syncingDay.set(Calendar.MILLISECOND, 0);
-            index++;
-            index++;  // Skip one extra unknown byte (so far always observed to be 0x1e)
-            for (int hour=0; hour<=23; hour++) {
+            index += 2; // day nr + header/interval byte (typically 0x1e = 30 min)
+            for (int hour = 0; hour <= 23 && index + 2 <= end; hour++) {
                 syncingDay.set(Calendar.HOUR_OF_DAY, hour);
                 syncingDay.set(Calendar.MINUTE, 0);
-                float temp_00 = value[index] & 0xff;
-                index++;
-                float temp_30 = value[index] & 0xff;
-                index++;
-                if (temp_00 > 0) {
-                    temp_00 = (temp_00 / 10) + 20;
-                    LOG.info("Received temperature data from {} days ago at {}:00: {} °C", days_ago, hour, temp_00);
-                    ColmiTemperatureSample temperatureSample = new ColmiTemperatureSample();
-                    temperatureSample.setTimestamp(syncingDay.getTimeInMillis());
-                    temperatureSample.setTemperature(temp_00);
-                    temperatureSample.setTemperatureType(TemperatureSample.TYPE_SKIN);
-                    temperatureSample.setTemperatureLocation(TemperatureSample.LOCATION_FINGER);
-                    temperatureSamples.add(temperatureSample);
+                int raw00 = value[index++] & 0xff;
+                int raw30 = value[index++] & 0xff;
+                if (raw00 > 0 && raw00 < 255) {
+                    float celsius00 = (raw00 / 10.0f) + 20.0f;
+                    decoded.add(new DecodedTemperatureSample(syncingDay.getTimeInMillis(), celsius00));
                 }
                 syncingDay.set(Calendar.MINUTE, 30);
-                if (temp_30 > 0) {
-                    temp_30 = (temp_30 / 10) + 20;
-                    LOG.info("Received temperature data from {} days ago at {}:30: {} °C", days_ago, hour, temp_30);
-                    ColmiTemperatureSample temperatureSample = new ColmiTemperatureSample();
-                    temperatureSample.setTimestamp(syncingDay.getTimeInMillis());
-                    temperatureSample.setTemperature(temp_30);
-                    temperatureSample.setTemperatureType(TemperatureSample.TYPE_SKIN);
-                    temperatureSample.setTemperatureLocation(TemperatureSample.LOCATION_FINGER);
-                    temperatureSamples.add(temperatureSample);
-                }
-                if (index - 6 >= length) {
-                    break;
+                if (raw30 > 0 && raw30 < 255) {
+                    float celsius30 = (raw30 / 10.0f) + 20.0f;
+                    decoded.add(new DecodedTemperatureSample(syncingDay.getTimeInMillis(), celsius30));
                 }
             }
+        }
+        return decoded;
+    }
+
+    public static int historicalTemperature(@NonNull final GBDevice device,
+                                            @NonNull final Context context,
+                                            @NonNull final byte[] value) {
+        Calendar today = Calendar.getInstance();
+        today.set(Calendar.HOUR_OF_DAY, 0);
+        today.set(Calendar.MINUTE, 0);
+        today.set(Calendar.SECOND, 0);
+        today.set(Calendar.MILLISECOND, 0);
+        final List<DecodedTemperatureSample> decoded = decodeHistoricalTemperature(value, today.getTimeInMillis());
+        final ArrayList<ColmiTemperatureSample> temperatureSamples = new ArrayList<>(decoded.size());
+        for (DecodedTemperatureSample d : decoded) {
+            LOG.info("Received temperature data: {} °C at {}", d.celsius, formatIso8601(new java.util.Date(d.timestampMs)));
+            ColmiTemperatureSample temperatureSample = new ColmiTemperatureSample();
+            temperatureSample.setTimestamp(d.timestampMs);
+            temperatureSample.setTemperature(d.celsius);
+            temperatureSample.setTemperatureType(TemperatureSample.TYPE_SKIN);
+            temperatureSample.setTemperatureLocation(TemperatureSample.LOCATION_FINGER);
+            temperatureSamples.add(temperatureSample);
         }
         if (!temperatureSamples.isEmpty()) {
             try (DBHandler db = GBApplication.acquireDB()) {
@@ -728,6 +780,7 @@ public final class YawellRingPacketHandler {
                 LOG.error("Error acquiring database for recording temperature samples", e);
             }
         }
+        return temperatureSamples.size();
     }
 
     /**
