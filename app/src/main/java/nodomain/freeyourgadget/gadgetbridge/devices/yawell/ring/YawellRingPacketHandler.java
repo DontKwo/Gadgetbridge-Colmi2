@@ -795,6 +795,22 @@ public final class YawellRingPacketHandler {
         return ((rawSlot & 0xff) % 4) * 15;
     }
 
+    /**
+     * Encodes the 4-byte 0x16 write payload for on-ring periodic heart-rate monitoring.
+     */
+    @NonNull
+    public static byte[] encodeHeartRateIntervalPayload(final long hrIntervalSecs) {
+        final long clampedSecs = Math.max(0L, hrIntervalSecs);
+        // Round to nearest 5 minutes and limit to 60 minutes due to device constraints
+        final long hrIntervalMins = Math.min(Math.round(clampedSecs / 60.0 / 5.0) * 5L, 60L);
+        return new byte[]{
+                YawellRingConstants.CMD_AUTO_HR_PREF,
+                YawellRingConstants.PREF_WRITE,
+                hrIntervalMins > 0 ? (byte) 0x01 : (byte) 0x02,
+                (byte) hrIntervalMins
+        };
+    }
+
     public static final class DecodedBigDataHr {
         public final long timestampMs;
         public final int heartRate;

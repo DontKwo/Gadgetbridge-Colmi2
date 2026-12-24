@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import java.util.Calendar;
 import java.util.List;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -153,5 +154,17 @@ public class YawellRingPacketDecoderTest {
             assertFalse(details.contains("AA:BB:CC:DD:EE:FF"));
             assertFalse(details.contains("11:22:33:44:55:66"));
         }
+    }
+
+    @Test
+    public void encodesHeartRateIntervalPayloads() {
+        byte[] offPayload = YawellRingPacketHandler.encodeHeartRateIntervalPayload(0L);
+        assertArrayEquals(new byte[]{0x16, 0x02, 0x02, 0x00}, offPayload);
+
+        byte[] fiveMinPayload = YawellRingPacketHandler.encodeHeartRateIntervalPayload(300L);
+        assertArrayEquals(new byte[]{0x16, 0x02, 0x01, 0x05}, fiveMinPayload);
+
+        byte[] hourClampedPayload = YawellRingPacketHandler.encodeHeartRateIntervalPayload(5400L);
+        assertArrayEquals(new byte[]{0x16, 0x02, 0x01, 0x3c}, hourClampedPayload);
     }
 }
