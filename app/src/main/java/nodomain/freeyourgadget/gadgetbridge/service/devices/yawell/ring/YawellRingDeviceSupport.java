@@ -399,6 +399,7 @@ public class YawellRingDeviceSupport extends AbstractBTLESingleDeviceSupport {
                     }
                     break;
                 case YawellRingConstants.CMD_SYNC_HRV:
+                    awaitingHrvResponse = false;
                     getDevice().setBusyTask(R.string.busy_task_fetch_hrv_data, getContext());
                     YawellRingPacketHandler.historicalHRV(getDevice(), getContext(), value, daysAgo);
                     if (!getDevice().isBusy()) {
@@ -408,6 +409,8 @@ public class YawellRingDeviceSupport extends AbstractBTLESingleDeviceSupport {
                         } else {
                             maybeFetchTemperatureOrFinish();
                         }
+                    } else {
+                        armSyncTimeout();
                     }
                     break;
                 case YawellRingConstants.CMD_FIND_DEVICE:
@@ -1360,9 +1363,9 @@ public class YawellRingDeviceSupport extends AbstractBTLESingleDeviceSupport {
         syncingDay = Calendar.getInstance();
         if (daysAgo != 0) {
             syncingDay.add(Calendar.DAY_OF_MONTH, 0 - daysAgo);
-            syncingDay.set(Calendar.HOUR_OF_DAY, 0);
-            syncingDay.set(Calendar.MINUTE, 0);
         }
+        syncingDay.set(Calendar.HOUR_OF_DAY, 0);
+        syncingDay.set(Calendar.MINUTE, 0);
         syncingDay.set(Calendar.SECOND, 0);
         syncingDay.set(Calendar.MILLISECOND, 0);
         ByteBuffer hrvHistoryRequestBB = ByteBuffer.allocate(5);
@@ -1371,8 +1374,12 @@ public class YawellRingDeviceSupport extends AbstractBTLESingleDeviceSupport {
         hrvHistoryRequestBB.putInt(1, daysAgo);
         byte[] hrvHistoryRequest = buildPacket(hrvHistoryRequestBB.array());
         LOG.info("Fetch historical HRV data request sent ({}): {}", formatIso8601(syncingDay), StringUtils.bytesToHex(hrvHistoryRequest));
-        awaitingHrvResponse = true;
-        armSyncTimeoutMs(3000L);
+        awaitingHrvResponse = (daysAgo == 0);
+        if (awaitingHrvResponse) {
+            armSyncTimeoutMs(3000L);
+        } else {
+            armSyncTimeout();
+        }
         sendWrite("hrvHistoryRequest", hrvHistoryRequest);
     }
 

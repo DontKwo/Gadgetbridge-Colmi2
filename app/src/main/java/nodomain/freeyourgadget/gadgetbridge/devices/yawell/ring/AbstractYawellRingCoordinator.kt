@@ -27,6 +27,7 @@ import nodomain.freeyourgadget.gadgetbridge.activities.devicesettings.DeviceSett
 import nodomain.freeyourgadget.gadgetbridge.devices.DeviceCardAction
 import nodomain.freeyourgadget.gadgetbridge.devices.cards.ActionCardItem
 import nodomain.freeyourgadget.gadgetbridge.devices.cards.DeviceCardItem
+import nodomain.freeyourgadget.gadgetbridge.devices.cards.HeartRateCardItem
 import nodomain.freeyourgadget.gadgetbridge.model.RecordedDataTypes
 import nodomain.freeyourgadget.gadgetbridge.service.devices.yawell.ring.ColmiIntervalSyncScheduler
 import nodomain.freeyourgadget.gadgetbridge.activities.devicesettings.DeviceSpecificSettingsScreen
@@ -628,11 +629,12 @@ abstract class AbstractYawellRingCoordinator : AbstractBLEDeviceCoordinator() {
     }
 
     override fun getCardItems(device: GBDevice): MutableList<DeviceCardItem> {
-        val items = super.getCardItems(device).toMutableList()
+        // Remove the legacy HR-only heart button since "Measure now" already covers HR, SpO2, Stress, and HRV.
+        val items = super.getCardItems(device).filterNot { it is HeartRateCardItem }.toMutableList()
         items.add(
             ActionCardItem(
                 DeviceCardAction.forActivity(
-                    R.drawable.ic_heartrate,
+                    R.drawable.ic_health,
                     R.string.colmi_measure_now_title,
                     ColmiMeasureNowActivity::class.java
                 ),

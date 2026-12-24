@@ -125,4 +125,33 @@ class ColmiHealthAlertEvaluatorTest {
         )
         assertTrue(ColmiHealthAlertEvaluator.evaluateMetrics(now, cfg, stale, emptyMap(), utc).isEmpty())
     }
+
+    @Test
+    fun seekBarFormatStringsAcceptDoubleScaledValues() {
+        // DeviceSettingRenderer passes (value * scale) which is a Double into Context.getString().
+        val seekbarCases = listOf(
+            "%.0f bpm" to (130 * 1.0),
+            "+/- %.0f bpm" to (25 * 1.0),
+            "%.0f %%" to (90 * 1.0),
+            "-%.0f %%" to (4 * 1.0),
+            "%.1f °C" to (380 * 0.1),
+            "+/- %.1f °C" to (10 * 0.1)
+        )
+        for ((pattern, scaledValue) in seekbarCases) {
+            val formatted = String.format(java.util.Locale.US, pattern, scaledValue)
+            assertTrue(formatted.isNotBlank())
+        }
+    }
+
+    @Test
+    fun temperatureAlertRespectsFahrenheitPreference() {
+        val now = utcTime(14, 0)
+        val cfg = ColmiHealthAlertPrefs.Config(enabled = true, tempHighC = 38.0f, quietHoursEnabled = false)
+        val input = ColmiHealthAlertEvaluator.MetricInput(
+            latestTempC = ColmiHealthAlertEvaluator.TimedReading(38.0, now)
+        )
+        val alerts = ColmiHealthAlertEvaluator.evaluateMetrics(now, cfg, input, emptyMap(), utc, useFahrenheit = true)
+        assertEquals(1, alerts.size)
+        assertTrue(alerts[0].title.contains("100.4 °F"))
+    }
 }

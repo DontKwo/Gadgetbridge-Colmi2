@@ -45,10 +45,10 @@
     <string name="colmi_alert_quiet_hours_summary">Suppress alert notifications during sleeping hours</string>
     <string name="colmi_alert_quiet_start_title">Quiet hours start</string>
     <string name="colmi_alert_quiet_end_title">Quiet hours end</string>
-    <string name="colmi_bpm_format" translatable="false">%d bpm</string>
-    <string name="colmi_bpm_delta_format" translatable="false">+/- %d bpm</string>
-    <string name="colmi_pct_format" translatable="false">%d %%</string>
-    <string name="colmi_pct_delta_format" translatable="false">-%d %%</string>
+    <string name="colmi_bpm_format" translatable="false">%.0f bpm</string>
+    <string name="colmi_bpm_delta_format" translatable="false">+/- %.0f bpm</string>
+    <string name="colmi_pct_format" translatable="false">%.0f %%</string>
+    <string name="colmi_pct_delta_format" translatable="false">-%.0f %%</string>
     <string name="colmi_temp_c_format" translatable="false">%.1f °C</string>
     <string name="colmi_temp_delta_format" translatable="false">+/- %.1f °C</string>
 

@@ -11,6 +11,7 @@ import nodomain.freeyourgadget.gadgetbridge.devices.ColmiHeartRateSampleProvider
 import nodomain.freeyourgadget.gadgetbridge.devices.ColmiSpo2SampleProvider
 import nodomain.freeyourgadget.gadgetbridge.devices.ColmiTemperatureSampleProvider
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
+import nodomain.freeyourgadget.gadgetbridge.model.TemperatureUnit
 import nodomain.freeyourgadget.gadgetbridge.util.GB
 import org.slf4j.LoggerFactory
 import java.util.Calendar
@@ -106,12 +107,14 @@ object ColmiHealthAlertEvaluator {
     }
 
     @JvmStatic
+    @JvmOverloads
     fun evaluateMetrics(
         nowMillis: Long,
         config: ColmiHealthAlertPrefs.Config,
         input: MetricInput,
         lastAlertTimestamps: Map<String, Long>,
-        timeZone: TimeZone = TimeZone.getDefault()
+        timeZone: TimeZone = TimeZone.getDefault(),
+        useFahrenheit: Boolean = false
     ): List<TriggeredAlert> {
         if (!config.enabled) return emptyList()
         if (config.quietHoursEnabled && isInQuietHours(nowMillis, config.quietStart, config.quietEnd, timeZone)) {
@@ -214,19 +217,26 @@ object ColmiHealthAlertEvaluator {
                 val aboveBaseline = config.baselineEnabled && baseTemp != null && (tempC - baseTemp.mean) >= config.tempBaselineDeltaC
                 val belowBaseline = config.baselineEnabled && baseTemp != null && (baseTemp.mean - tempC) >= config.tempBaselineDeltaC
 
+                val tempUnitSuffix = if (useFahrenheit) "°F" else "°C"
+                val displayTemp = if (useFahrenheit) tempC * 9f / 5f + 32f else tempC
+                val displayHigh = if (useFahrenheit) config.tempHighC * 9f / 5f + 32f else config.tempHighC
+                val displayLow = if (useFahrenheit) config.tempLowC * 9f / 5f + 32f else config.tempLowC
+                val displayDelta = if (useFahrenheit) delta * 9.0 / 5.0 else delta
+                val displayBase = if (useFahrenheit && baseTemp != null) baseTemp.mean * 9.0 / 5.0 + 32.0 else (baseTemp?.mean ?: 0.0)
+
                 if ((tempC >= config.tempHighC || aboveBaseline) && !inCooldown(METRIC_TEMP_HIGH)) {
                     val reason = buildString {
-                        if (tempC >= config.tempHighC) append(String.format(Locale.US, "threshold >= %.1f °C", config.tempHighC))
+                        if (tempC >= config.tempHighC) append(String.format(Locale.US, "threshold >= %.1f %s", displayHigh, tempUnitSuffix))
                         if (aboveBaseline) {
                             if (isNotEmpty()) append(" & ")
-                            append(String.format(Locale.US, "+%.1f °C vs %.1f °C baseline", delta, baseTemp!!.mean))
+                            append(String.format(Locale.US, "+%.1f %s vs %.1f %s baseline", displayDelta, tempUnitSuffix, displayBase, tempUnitSuffix))
                         }
                     }
                     alerts.add(
                         TriggeredAlert(
                             metricKey = METRIC_TEMP_HIGH,
                             notificationId = 41004,
-                            title = String.format(Locale.US, "High ring skin temp: %.1f °C", tempC),
+                            title = String.format(Locale.US, "High ring skin temp: %.1f %s", displayTemp, tempUnitSuffix),
                             message = "Triggered by $reason. $POST_SYNC_NOTICE"
                         )
                     )
@@ -234,17 +244,17 @@ object ColmiHealthAlertEvaluator {
 
                 if ((tempC <= config.tempLowC || belowBaseline) && !inCooldown(METRIC_TEMP_LOW)) {
                     val reason = buildString {
-                        if (tempC <= config.tempLowC) append(String.format(Locale.US, "threshold <= %.1f °C", config.tempLowC))
+                        if (tempC <= config.tempLowC) append(String.format(Locale.US, "threshold <= %.1f %s", displayLow, tempUnitSuffix))
                         if (belowBaseline) {
                             if (isNotEmpty()) append(" & ")
-                            append(String.format(Locale.US, "-%.1f °C vs %.1f °C baseline", delta, baseTemp!!.mean))
+                            append(String.format(Locale.US, "-%.1f %s vs %.1f %s baseline", displayDelta, tempUnitSuffix, displayBase, tempUnitSuffix))
                         }
                     }
                     alerts.add(
                         TriggeredAlert(
                             metricKey = METRIC_TEMP_LOW,
                             notificationId = 41005,
-                            title = String.format(Locale.US, "Low ring skin temp: %.1f °C", tempC),
+                            title = String.format(Locale.US, "Low ring skin temp: %.1f %s", displayTemp, tempUnitSuffix),
                             message = "Triggered by $reason. $POST_SYNC_NOTICE"
                         )
                     )
@@ -307,7 +317,12 @@ object ColmiHealthAlertEvaluator {
         }
 
         val lastSent = ColmiHealthAlertPrefs.getLastAlertTimestamps(device)
-        val triggered = evaluateMetrics(now, config, input, lastSent)
+        val useFahrenheit = try {
+            GBApplication.getPrefs().temperatureUnit == TemperatureUnit.FAHRENHEIT
+        } catch (_: Exception) {
+            false
+        }
+        val triggered = evaluateMetrics(now, config, input, lastSent, TimeZone.getDefault(), useFahrenheit)
         if (triggered.isEmpty()) return
 
         val contentIntent = PendingIntent.getActivity(
