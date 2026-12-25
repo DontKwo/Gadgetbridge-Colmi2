@@ -553,6 +553,25 @@ abstract class AbstractYawellRingCoordinator : AbstractBLEDeviceCoordinator() {
                 defaultValue = false,
                 connectedOnly = false,
             )
+            action(
+                key = "colmi_force_stop_sensors_action",
+                title = R.string.colmi_force_stop_sensors_title,
+                summary = R.string.colmi_force_stop_sensors_summary,
+                icon = R.drawable.ic_block,
+                connectedOnly = false,
+            ) { context, _ ->
+                GBApplication.getDeviceSpecificSharedPrefs(device.address)
+                    ?.edit()
+                    ?.putBoolean(ColmiGesturePrefs.PREF_GESTURES_ENABLED, false)
+                    ?.apply()
+                GBApplication.deviceService(device).onTestNewFunction(
+                    android.os.Bundle().apply {
+                        putString(YawellRingConstants.EXTRA_TEST_ACTION, YawellRingConstants.TEST_ACTION_FORCE_STOP_SENSORS)
+                    }
+                )
+                GB.toast(context, context.getString(R.string.colmi_force_stop_sensors_toast), android.widget.Toast.LENGTH_SHORT, GB.INFO)
+                true
+            }
             list(
                 key = ColmiGesturePrefs.PREF_GESTURE_SENSITIVITY,
                 title = R.string.colmi_gesture_sensitivity_title,
@@ -735,6 +754,11 @@ abstract class AbstractYawellRingCoordinator : AbstractBLEDeviceCoordinator() {
                         DeviceSettingsPreferenceConst.PREF_TEMPERATURE_ALL_DAY_MONITORING,
                         ColmiGesturePrefs.PREF_GESTURES_ENABLED,
                     ).forEach { key -> svc.onSendConfiguration(key) }
+                    svc.onTestNewFunction(
+                        android.os.Bundle().apply {
+                            putString(YawellRingConstants.EXTRA_TEST_ACTION, YawellRingConstants.TEST_ACTION_FORCE_STOP_SENSORS)
+                        }
+                    )
                 }
                 GB.toast(context, context.getString(R.string.colmi_pref_lowest_power_applied), android.widget.Toast.LENGTH_SHORT, GB.INFO)
                 true

@@ -128,6 +128,7 @@ public class YawellRingConstants {
     public static final String TEST_ACTION_RAW_SENSOR_STOP = "raw_sensor_stop";
     public static final String TEST_ACTION_GESTURE_TEST_START = "gesture_test_start";
     public static final String TEST_ACTION_GESTURE_TEST_STOP = "gesture_test_stop";
+    public static final String TEST_ACTION_FORCE_STOP_SENSORS = "force_stop_sensors";
 
     public static final String ACTION_COLMI_PACKET_LOGGED = "nodomain.freeyourgadget.gadgetbridge.COLMI_PACKET_LOGGED";
     public static final String ACTION_COLMI_RAW_SENSOR = "nodomain.freeyourgadget.gadgetbridge.COLMI_RAW_SENSOR";

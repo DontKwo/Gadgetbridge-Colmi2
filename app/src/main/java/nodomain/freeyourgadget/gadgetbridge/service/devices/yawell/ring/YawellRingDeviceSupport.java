@@ -56,6 +56,7 @@ import java.util.Queue;
 import java.util.Timer;
 import java.util.TimerTask;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -88,6 +89,7 @@ import nodomain.freeyourgadget.gadgetbridge.service.btle.BLETypeConversions;
 import nodomain.freeyourgadget.gadgetbridge.service.btle.GattCharacteristic;
 import nodomain.freeyourgadget.gadgetbridge.service.btle.GattService;
 import nodomain.freeyourgadget.gadgetbridge.service.btle.TransactionBuilder;
+import nodomain.freeyourgadget.gadgetbridge.service.btle.actions.FunctionAction;
 import nodomain.freeyourgadget.gadgetbridge.service.btle.profiles.IntentListener;
 import nodomain.freeyourgadget.gadgetbridge.service.btle.profiles.deviceinfo.DeviceInfo;
 import nodomain.freeyourgadget.gadgetbridge.service.btle.profiles.deviceinfo.DeviceInfoProfile;
@@ -121,11 +123,15 @@ public class YawellRingDeviceSupport extends AbstractBTLESingleDeviceSupport {
     private static final long RAW_SENSOR_MAX_TEST_SESSION_MS = 180_000L;
     private static final long RAW_STOP_RETRY_INTERVAL_MS = 300L;
     private static final long RAW_STRAY_STOP_COOLDOWN_MS = 500L;
+    private static final long RAW_STOP_SILENT_CONFIRM_DELAY_MS = 1800L;
+    private static final int RAW_STOP_RETRY_COUNT = 5;
+    private static final String PREF_RAW_STREAM_DIRTY = "colmi_raw_stream_dirty";
     private final Runnable syncTimeoutRunnable = this::onSyncTimeout;
     private final Runnable autoQueryTickerRunnable = this::onAutoQueryTick;
     private final Runnable autoQueryTimeoutRunnable = this::onAutoQueryMetricTimeout;
     private final Runnable rawStreamWatchdogRunnable = this::onRawStreamWatchdogTimeout;
     private final Runnable rawStopRetryRunnable = this::onRawStopRetryTick;
+    private final Runnable rawStopConfirmRunnable = this::onRawStopConfirmTick;
     private int rawStopRetriesRemaining = 0;
     private boolean syncInProgress = false;
     private boolean hrvSyncStageActive = false;
@@ -134,6 +140,7 @@ public class YawellRingDeviceSupport extends AbstractBTLESingleDeviceSupport {
     private volatile boolean gestureTestModeActive = false;
     private volatile boolean accelStreamActive = false;
     private volatile long lastRawStopSentMs = 0L;
+    private volatile long lastRawPacketReceivedMs = 0L;
     private final ColmiGestureClassifier gestureClassifier = new ColmiGestureClassifier();
     private final Queue<ColmiSensorSchedulePrefs.Metric> autoQueryQueue = new ArrayDeque<>();
     @Nullable
@@ -166,10 +173,28 @@ public class YawellRingDeviceSupport extends AbstractBTLESingleDeviceSupport {
     @Override
     public void dispose() {
         synchronized (ConnectionMonitor) {
-            if ((accelStreamActive || rawSensorViewerActive || gestureTestModeActive) && isConnected()) {
+            if (accelStreamActive || rawSensorViewerActive || gestureTestModeActive) {
+                setRawStreamDirty(true);
+            }
+            if ((accelStreamActive || rawSensorViewerActive || gestureTestModeActive || isRawStreamDirty()) && isConnected()) {
                 try {
                     byte[] stopPkt = buildPacket(new byte[]{YawellRingConstants.CMD_RAW_SENSOR, 0x02});
-                    sendWrite("rawSensorStopOnDispose", stopPkt);
+                    BluetoothGattCharacteristic writeChar = getCharacteristic(YawellRingConstants.CHARACTERISTIC_WRITE);
+                    if (writeChar != null) {
+                        CountDownLatch flushed = new CountDownLatch(1);
+                        ColmiPacketLogger.logTX(getContext(), writeChar.getUuid(), stopPkt, "rawSensorStopOnDispose");
+                        TransactionBuilder tb = createTransactionBuilder("rawSensorStopOnDispose");
+                        tb.write(writeChar, stopPkt);
+                        tb.add(new FunctionAction(flushed::countDown));
+                        tb.queue();
+                        try {
+                            flushed.await(250, TimeUnit.MILLISECONDS);
+                        } catch (InterruptedException ie) {
+                            Thread.currentThread().interrupt();
+                        }
+                    } else {
+                        sendWrite("rawSensorStopOnDispose", stopPkt);
+                    }
                 } catch (Exception e) {
                     LOG.debug("Failed to send rawSensorStopOnDispose", e);
                 }
@@ -252,6 +277,10 @@ public class YawellRingDeviceSupport extends AbstractBTLESingleDeviceSupport {
             disconnect();
             return;
         }
+        // Stop any leftover 0xA1 raw/optical stream first on connect before queuing sync traffic.
+        if (!wantRawSensorStream()) {
+            sendRawSensorStop("rawSensorStopOnConnect", isRawStreamDirty() || accelStreamActive);
+        }
         setPhoneName();
         setDateTime();
         setUserPreferences();
@@ -270,9 +299,6 @@ public class YawellRingDeviceSupport extends AbstractBTLESingleDeviceSupport {
             }, 800);
         }
         scheduleNextAutoQueryTick();
-        if (!wantRawSensorStream()) {
-            sendRawSensorStop("rawSensorStopOnConnect", false);
-        }
         syncRawSensorStreamState();
     }
 
@@ -545,10 +571,12 @@ public class YawellRingDeviceSupport extends AbstractBTLESingleDeviceSupport {
                     break;
                 case YawellRingConstants.CMD_RAW_SENSOR: {
                     long sampleNow = System.currentTimeMillis();
+                    lastRawPacketReceivedMs = sampleNow;
                     if (!wantRawSensorStream()) {
                         accelStreamActive = false;
+                        setRawStreamDirty(true);
                         if (sampleNow - lastRawStopSentMs > RAW_STRAY_STOP_COOLDOWN_MS && isConnected()) {
-                            sendRawSensorStop("rawSensorStrayStop", false);
+                            sendRawSensorStop("rawSensorStrayStop", true);
                         }
                         break;
                     }
@@ -852,7 +880,14 @@ public class YawellRingDeviceSupport extends AbstractBTLESingleDeviceSupport {
                 // Post to main looper so AndroidX OnPreferenceChangeListener finishes persisting the
                 // new boolean into SharedPreferences before syncRawSensorStreamState() reads it.
                 gestureClassifier.reset();
-                backgroundTasksHandler.post(this::syncRawSensorStreamState);
+                backgroundTasksHandler.post(() -> {
+                    if (!wantRawSensorStream()) {
+                        accelStreamActive = false;
+                        sendRawSensorStop("gestureSettingOff", true);
+                    } else {
+                        syncRawSensorStreamState();
+                    }
+                });
                 break;
             case DeviceSettingsPreferenceConst.PREF_DISPLAY_ENABLED:
             case DeviceSettingsPreferenceConst.PREF_WEARLOCATION:
@@ -1255,6 +1290,10 @@ public class YawellRingDeviceSupport extends AbstractBTLESingleDeviceSupport {
                 }
                 break;
             }
+            case YawellRingConstants.TEST_ACTION_FORCE_STOP_SENSORS: {
+                forceStopAllSensors();
+                break;
+            }
             default:
                 break;
         }
@@ -1584,10 +1623,65 @@ public class YawellRingDeviceSupport extends AbstractBTLESingleDeviceSupport {
         }
         enqueueDueAutoQueriesIfIdle();
         scheduleNextAutoQueryTick();
-        if (!wantRawSensorStream()) {
-            sendRawSensorStop("rawSensorStopOnConnect", false);
+        if (!wantRawSensorStream() && (isRawStreamDirty() || accelStreamActive)) {
+            sendRawSensorStop("rawSensorStopSafety", true);
         }
         syncRawSensorStreamState();
+    }
+
+    private void setRawStreamDirty(boolean dirty) {
+        final SharedPreferences sp = GBApplication.getDeviceSpecificSharedPrefs(getDevice().getAddress());
+        if (sp != null) {
+            sp.edit().putBoolean(PREF_RAW_STREAM_DIRTY, dirty).apply();
+        }
+    }
+
+    private boolean isRawStreamDirty() {
+        final SharedPreferences sp = GBApplication.getDeviceSpecificSharedPrefs(getDevice().getAddress());
+        return sp != null && sp.getBoolean(PREF_RAW_STREAM_DIRTY, false);
+    }
+
+    private void onRawStopConfirmTick() {
+        if (wantRawSensorStream()) {
+            return;
+        }
+        long sinceLastRx = System.currentTimeMillis() - lastRawPacketReceivedMs;
+        if (lastRawPacketReceivedMs == 0L || sinceLastRx >= 1500L) {
+            setRawStreamDirty(false);
+            LOG.info("Verified 0xA1 raw sensor stream is silent; cleared dirty flag");
+        } else if (isConnected()) {
+            LOG.warn("0xA1 packets arrived {} ms ago despite stop; retrying stop burst", sinceLastRx);
+            sendRawSensorStop("rawSensorConfirmRetry", true);
+        }
+    }
+
+    private void forceStopAllSensors() {
+        final SharedPreferences sp = GBApplication.getDeviceSpecificSharedPrefs(getDevice().getAddress());
+        if (sp != null) {
+            sp.edit().putBoolean(ColmiGesturePrefs.PREF_GESTURES_ENABLED, false).apply();
+        }
+        rawSensorViewerActive = false;
+        gestureTestModeActive = false;
+        accelStreamActive = false;
+        gestureClassifier.reset();
+        disarmRawStreamWatchdogIfUnneeded();
+        sendRawSensorStop("forceStopAllSensors", true);
+        if (isConnected()) {
+            int[] stopTypes = new int[]{
+                    YawellRingConstants.MEASURE_TYPE_HEART_RATE,
+                    YawellRingConstants.MEASURE_TYPE_SPO2,
+                    YawellRingConstants.MEASURE_TYPE_STRESS,
+                    YawellRingConstants.MEASURE_TYPE_HRV
+            };
+            for (int type : stopTypes) {
+                byte[] pkt = buildPacket(new byte[]{YawellRingConstants.CMD_MANUAL_MEASURE_STOP, (byte) type, 0x00, 0x00});
+                sendWrite("forceStopMeasure_" + type, pkt);
+            }
+        }
+        Intent stopped = new Intent(YawellRingConstants.ACTION_COLMI_RAW_STREAM_STOPPED);
+        stopped.putExtra(YawellRingConstants.EXTRA_DEVICE_ADDRESS, getDevice().getAddress());
+        stopped.putExtra(YawellRingConstants.EXTRA_RAW_STOP_REASON, "Stopped manually");
+        LocalBroadcastManager.getInstance(getContext()).sendBroadcast(stopped);
     }
 
     private boolean wantRawSensorStream() {
@@ -1649,28 +1743,33 @@ public class YawellRingDeviceSupport extends AbstractBTLESingleDeviceSupport {
             return;
         }
         backgroundTasksHandler.removeCallbacks(rawStopRetryRunnable);
+        backgroundTasksHandler.removeCallbacks(rawStopConfirmRunnable);
         if (!isConnected()) {
             rawStopRetriesRemaining = 0;
+            setRawStreamDirty(true);
             return;
         }
         lastRawStopSentMs = System.currentTimeMillis();
         byte[] pkt = buildPacket(new byte[]{YawellRingConstants.CMD_RAW_SENSOR, 0x02});
         LOG.info("Stopping 0xA1 raw sensor stream ({}): {}", taskName, StringUtils.bytesToHex(pkt));
         sendWrite(taskName, pkt);
-        rawStopRetriesRemaining = 3;
+        rawStopRetriesRemaining = RAW_STOP_RETRY_COUNT;
         backgroundTasksHandler.postDelayed(rawStopRetryRunnable, RAW_STOP_RETRY_INTERVAL_MS);
+        backgroundTasksHandler.postDelayed(rawStopConfirmRunnable, RAW_STOP_SILENT_CONFIRM_DELAY_MS);
     }
 
     private void syncRawSensorStreamState() {
         boolean wantStream = wantRawSensorStream() && isInitialized();
         if (wantStream && !accelStreamActive) {
             backgroundTasksHandler.removeCallbacks(rawStopRetryRunnable);
+            backgroundTasksHandler.removeCallbacks(rawStopConfirmRunnable);
             rawStopRetriesRemaining = 0;
             accelStreamActive = true;
+            setRawStreamDirty(true);
             byte[] pkt = buildPacket(new byte[]{YawellRingConstants.CMD_RAW_SENSOR, 0x04, 0x04});
             LOG.info("Starting 0xA1 raw sensor stream: {}", StringUtils.bytesToHex(pkt));
             sendWrite("rawSensorStart", pkt);
-        } else if (!wantStream && accelStreamActive) {
+        } else if (!wantStream && (accelStreamActive || isRawStreamDirty())) {
             accelStreamActive = false;
             sendRawSensorStop("rawSensorStop", true);
         }
