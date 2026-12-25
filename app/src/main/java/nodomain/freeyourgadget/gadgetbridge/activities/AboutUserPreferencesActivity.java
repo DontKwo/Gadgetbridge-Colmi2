@@ -56,6 +56,7 @@ import nodomain.freeyourgadget.gadgetbridge.activities.charts.ColmiHealthRanges;
 import nodomain.freeyourgadget.gadgetbridge.devices.DeviceManager;
 import nodomain.freeyourgadget.gadgetbridge.model.ActivityUser;
 import nodomain.freeyourgadget.gadgetbridge.model.ColmiPersonalMetrics;
+import nodomain.freeyourgadget.gadgetbridge.util.GBPrefs;
 import nodomain.freeyourgadget.gadgetbridge.util.XDatePreference;
 
 import java.util.List;
@@ -83,11 +84,7 @@ public class AboutUserPreferencesActivity extends AbstractSettingsActivityV2 {
             if (imperialPref != null) {
                 imperialPref.setOnPreferenceChangeListener((preference, newVal) -> {
                     final boolean imperial = Boolean.TRUE.equals(newVal);
-                    GBApplication.getPrefs().getPreferences().edit()
-                            .putString(SettingsActivity.PREF_UNIT_DISTANCE, imperial ? "imperial" : "metric")
-                            .putString(SettingsActivity.PREF_UNIT_TEMPERATURE, imperial ? "fahrenheit" : "celsius")
-                            .putString(SettingsActivity.PREF_UNIT_WEIGHT, imperial ? "pound" : "kilogram")
-                            .apply();
+                    GBPrefs.applyImperialUnits(GBApplication.getPrefs().getPreferences(), imperial);
                     final Intent refreshIntent = new Intent(DeviceManager.ACTION_REFRESH_DEVICELIST);
                     LocalBroadcastManager.getInstance(requireActivity().getApplicationContext()).sendBroadcast(refreshIntent);
                     if (getView() != null) {

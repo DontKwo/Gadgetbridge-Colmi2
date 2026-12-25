@@ -42,12 +42,14 @@ import nodomain.freeyourgadget.gadgetbridge.activities.SettingsActivity;
 import nodomain.freeyourgadget.gadgetbridge.activities.charts.ChartsHeartRateColor;
 import nodomain.freeyourgadget.gadgetbridge.activities.charts.ChartsRange;
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice;
+import nodomain.freeyourgadget.gadgetbridge.model.ColmiPersonalMetrics;
 import nodomain.freeyourgadget.gadgetbridge.model.DistanceUnit;
 import nodomain.freeyourgadget.gadgetbridge.model.TemperatureUnit;
 import nodomain.freeyourgadget.gadgetbridge.model.WeightUnit;
 
 public class GBPrefs extends Prefs {
     private static final Logger LOG = LoggerFactory.getLogger(GBPrefs.class);
+    private static final String PREF_COLMI_IMPERIAL_UNITS_MIGRATED_V1 = "colmi_imperial_units_migrated_v1";
 
     public static final String PACKAGE_BLACKLIST = "package_blacklist";
     public static final String PACKAGE_PEBBLEMSG_BLACKLIST = "package_pebblemsg_blacklist";
@@ -301,5 +303,34 @@ public class GBPrefs extends Prefs {
 
     public boolean experimentalMetrics() {
         return getBoolean("experimental_metrics", false);
+    }
+
+    /**
+     * Applies imperial or metric unit strings across distance, temperature, and weight preferences.
+     */
+    public static void applyImperialUnits(final SharedPreferences prefs, final boolean imperial) {
+        if (prefs == null) return;
+        writeImperialUnitStrings(prefs.edit(), imperial).apply();
+    }
+
+    /**
+     * One-time upgrade sync so existing installs with About You imperial enabled switch off legacy metric unit defaults.
+     */
+    public static void syncImperialUnitsOnUpgrade(final SharedPreferences prefs) {
+        if (prefs == null || prefs.getBoolean(PREF_COLMI_IMPERIAL_UNITS_MIGRATED_V1, false)) {
+            return;
+        }
+        final SharedPreferences.Editor editor = prefs.edit();
+        if (prefs.getBoolean(ColmiPersonalMetrics.PREF_ABOUT_USE_IMPERIAL, true)) {
+            writeImperialUnitStrings(editor, true);
+        }
+        editor.putBoolean(PREF_COLMI_IMPERIAL_UNITS_MIGRATED_V1, true).apply();
+    }
+
+    private static SharedPreferences.Editor writeImperialUnitStrings(final SharedPreferences.Editor editor, final boolean imperial) {
+        return editor
+                .putString(SettingsActivity.PREF_UNIT_DISTANCE, imperial ? "imperial" : "metric")
+                .putString(SettingsActivity.PREF_UNIT_TEMPERATURE, imperial ? "fahrenheit" : "celsius")
+                .putString(SettingsActivity.PREF_UNIT_WEIGHT, imperial ? "pound" : "kilogram");
     }
 }

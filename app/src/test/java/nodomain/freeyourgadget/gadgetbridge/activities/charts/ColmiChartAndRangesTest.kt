@@ -1,6 +1,8 @@
 package nodomain.freeyourgadget.gadgetbridge.activities.charts
 
+import android.content.SharedPreferences
 import android.graphics.Color
+import nodomain.freeyourgadget.gadgetbridge.activities.SettingsActivity
 import nodomain.freeyourgadget.gadgetbridge.activities.charts.heartrate.HeartRateChartData
 import nodomain.freeyourgadget.gadgetbridge.activities.charts.spec.AxisSide
 import nodomain.freeyourgadget.gadgetbridge.activities.charts.spec.AxisSpec
@@ -13,6 +15,7 @@ import nodomain.freeyourgadget.gadgetbridge.activities.charts.spec.SeriesStyle
 import nodomain.freeyourgadget.gadgetbridge.model.ActivityUser
 import nodomain.freeyourgadget.gadgetbridge.model.ColmiPersonalMetrics
 import nodomain.freeyourgadget.gadgetbridge.model.TemperatureUnit
+import nodomain.freeyourgadget.gadgetbridge.util.GBPrefs
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
@@ -257,5 +260,50 @@ class ColmiChartAndRangesTest {
         val pairs = ColmiHealthAnalyzer.findCrossMetricCorrelations(days)
         assertTrue(pairs.any { it.title == "Steps vs Avg Heart Rate" && it.stats.r > 0.9 })
         assertTrue(pairs.any { it.title == "Stress vs HRV" && it.stats.r < -0.9 })
+    }
+
+    @Test
+    fun syncImperialUnitsOnUpgradeMigratesLegacyMetricPrefsOnce() {
+        val backing = mutableMapOf<String, Any?>(
+            ColmiPersonalMetrics.PREF_ABOUT_USE_IMPERIAL to true,
+            SettingsActivity.PREF_UNIT_DISTANCE to "metric",
+            SettingsActivity.PREF_UNIT_TEMPERATURE to "celsius",
+            SettingsActivity.PREF_UNIT_WEIGHT to "kilogram",
+        )
+        val prefs = object : SharedPreferences {
+            override fun getAll(): MutableMap<String, *> = backing
+            override fun getString(key: String?, defValue: String?) = backing[key] as? String ?: defValue
+            override fun getStringSet(key: String?, defValues: MutableSet<String>?) = defValues
+            override fun getInt(key: String?, defValue: Int) = backing[key] as? Int ?: defValue
+            override fun getLong(key: String?, defValue: Long) = backing[key] as? Long ?: defValue
+            override fun getFloat(key: String?, defValue: Float) = backing[key] as? Float ?: defValue
+            override fun getBoolean(key: String?, defValue: Boolean) = backing[key] as? Boolean ?: defValue
+            override fun contains(key: String?) = backing.containsKey(key)
+            override fun edit(): SharedPreferences.Editor = object : SharedPreferences.Editor {
+                private val pending = mutableMapOf<String, Any?>()
+                override fun putString(k: String?, v: String?) = apply { if (k != null) pending[k] = v }
+                override fun putStringSet(k: String?, v: MutableSet<String>?) = apply { if (k != null) pending[k] = v }
+                override fun putInt(k: String?, v: Int) = apply { if (k != null) pending[k] = v }
+                override fun putLong(k: String?, v: Long) = apply { if (k != null) pending[k] = v }
+                override fun putFloat(k: String?, v: Float) = apply { if (k != null) pending[k] = v }
+                override fun putBoolean(k: String?, v: Boolean) = apply { if (k != null) pending[k] = v }
+                override fun remove(k: String?) = apply { if (k != null) pending[k] = null }
+                override fun clear() = apply { backing.clear(); pending.clear() }
+                override fun commit(): Boolean { apply(); return true }
+                override fun apply() { pending.forEach { (k, v) -> if (v == null) backing.remove(k) else backing[k] = v } }
+            }
+            override fun registerOnSharedPreferenceChangeListener(l: SharedPreferences.OnSharedPreferenceChangeListener?) {}
+            override fun unregisterOnSharedPreferenceChangeListener(l: SharedPreferences.OnSharedPreferenceChangeListener?) {}
+        }
+
+        GBPrefs.syncImperialUnitsOnUpgrade(prefs)
+        assertEquals("imperial", prefs.getString(SettingsActivity.PREF_UNIT_DISTANCE, null))
+        assertEquals("fahrenheit", prefs.getString(SettingsActivity.PREF_UNIT_TEMPERATURE, null))
+        assertEquals("pound", prefs.getString(SettingsActivity.PREF_UNIT_WEIGHT, null))
+
+        // Subsequent manual override in Settings -> Units must be preserved on future restarts
+        prefs.edit().putString(SettingsActivity.PREF_UNIT_TEMPERATURE, "celsius").apply()
+        GBPrefs.syncImperialUnitsOnUpgrade(prefs)
+        assertEquals("celsius", prefs.getString(SettingsActivity.PREF_UNIT_TEMPERATURE, null))
     }
 }

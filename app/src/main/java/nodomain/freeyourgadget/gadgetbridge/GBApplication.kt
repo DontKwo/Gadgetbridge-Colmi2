@@ -216,6 +216,7 @@ open class GBApplication : Application() {
         }
 
         migratePrefsIfNeeded()
+        GBPrefs.syncImperialUnitsOnUpgrade(defaultSharedPreferences)
         themeRepository.updateApplicationNightMode()
         themeRepository.register()
 
