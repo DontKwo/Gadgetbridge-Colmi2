@@ -42,6 +42,7 @@ object ColmiHealthAnalyzer {
         val title: String,
         val stats: CorrelationStats,
         val interpretation: String,
+        val technicalDetails: String = "",
     )
 
     data class DailyAggregate(
@@ -103,10 +104,10 @@ object ColmiHealthAnalyzer {
         val absR = abs(r)
         val dir = if (r >= 0.0) "positive" else "negative"
         return when {
-            absR >= 0.70 -> "strong $dir"
-            absR >= 0.40 -> "moderate $dir"
-            absR >= 0.20 -> "weak $dir"
-            else -> "minimal/none"
+            absR >= 0.70 -> "high $dir correlation"
+            absR >= 0.40 -> "moderate $dir correlation"
+            absR >= 0.20 -> "low $dir correlation"
+            else -> "minimal correlation"
         }
     }
 
@@ -356,11 +357,16 @@ object ColmiHealthAnalyzer {
                         stats = res,
                         interpretation = String.format(
                             Locale.US,
-                            "%s (r = %+.2f across %d days): %s",
+                            "%s: %s",
                             res.strength.replaceFirstChar { it.uppercase() },
+                            meaning,
+                        ),
+                        technicalDetails = String.format(
+                            Locale.US,
+                            "Pearson r = %+.2f across %d synced days (%s).",
                             res.r,
                             res.n,
-                            meaning,
+                            res.strength,
                         ),
                     )
                 )

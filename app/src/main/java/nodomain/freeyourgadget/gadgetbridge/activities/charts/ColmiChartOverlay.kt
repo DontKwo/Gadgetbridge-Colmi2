@@ -38,6 +38,12 @@ object ColmiChartOverlay {
     private const val MAX_MATCH_DELTA_SEC = 900L
     const val ACTION_OVERLAY_CORRELATION = "nodomain.freeyourgadget.gadgetbridge.COLMI_OVERLAY_CORRELATION"
     const val EXTRA_CORRELATION_SUMMARY = "extra_correlation_summary"
+    const val EXTRA_CORRELATION_DETAILS = "extra_correlation_details"
+
+    data class OverlayCorrelationReport(
+        val summary: String,
+        val details: String,
+    )
 
     private const val COLOR_STEPS = 0xFF26A69A.toInt()       // Teal
     private const val COLOR_HR = 0xFFF43F5E.toInt()          // Rose
@@ -129,6 +135,7 @@ object ColmiChartOverlay {
             val clipped = ov.samples
                 .filter { it.tsSec.toDouble() in minX..maxX }
                 .sortedBy { it.tsSec }
+                .distinctBy { it.tsSec }
             val rawMin = clipped.minOf { it.value }
             val rawMax = clipped.maxOf { it.value }
             val span = (rawMax - rawMin).coerceAtLeast(1e-6)
@@ -146,17 +153,22 @@ object ColmiChartOverlay {
                 singleRange = computeRightAxisBounds(ov.metric, ov.format, rawMin, rawMax)
             }
 
-            val maxGap = when (ov.metric) {
-                ColmiChartPrefs.OverlayMetric.STEPS -> 960.0
-                ColmiChartPrefs.OverlayMetric.HEART_RATE -> 1200.0
-                ColmiChartPrefs.OverlayMetric.SPO2 -> 1800.0
-                ColmiChartPrefs.OverlayMetric.STRESS -> 3600.0
-                ColmiChartPrefs.OverlayMetric.TEMPERATURE -> 3600.0
-                ColmiChartPrefs.OverlayMetric.HRV -> 7200.0
-                ColmiChartPrefs.OverlayMetric.NONE -> null
-            }
-
             val ovStylePref = lineStyles[ov.metric] ?: ColmiChartPrefs.LineStyle.DEFAULT
+            // Linear and Polynomial explicitly request connected samples; Auto widens ring intervals so 30-60m logs connect cleanly.
+            val maxGap = when (ovStylePref) {
+                ColmiChartPrefs.LineStyle.LINEAR,
+                ColmiChartPrefs.LineStyle.POLYNOMIAL,
+                ColmiChartPrefs.LineStyle.DOTS_ONLY -> null
+                ColmiChartPrefs.LineStyle.DEFAULT -> when (ov.metric) {
+                    ColmiChartPrefs.OverlayMetric.STEPS -> 3600.0
+                    ColmiChartPrefs.OverlayMetric.HEART_RATE -> 3900.0
+                    ColmiChartPrefs.OverlayMetric.SPO2 -> 5400.0
+                    ColmiChartPrefs.OverlayMetric.STRESS -> 7200.0
+                    ColmiChartPrefs.OverlayMetric.TEMPERATURE -> 5400.0
+                    ColmiChartPrefs.OverlayMetric.HRV -> 14400.0
+                    ColmiChartPrefs.OverlayMetric.NONE -> null
+                }
+            }
             val fillAllowed = ov.metric == ColmiChartPrefs.OverlayMetric.STEPS && !normalizeToPercent
             val seriesStyle = when (ovStylePref) {
                 ColmiChartPrefs.LineStyle.DOTS_ONLY -> SeriesStyle.Line(
@@ -324,6 +336,14 @@ object ColmiChartOverlay {
         baseSpec: ChartSpec,
         overlays: List<OverlayData>,
     ): String? {
+        return computeOverlayCorrelationReport(baseSpec, overlays)?.summary
+    }
+
+    @JvmStatic
+    fun computeOverlayCorrelationReport(
+        baseSpec: ChartSpec,
+        overlays: List<OverlayData>,
+    ): OverlayCorrelationReport? {
         if (baseSpec.isEmpty || overlays.isEmpty()) return null
         val primarySeries = baseSpec.series
             .filter { it.axis == AxisSide.START && !it.key.startsWith(OVERLAY_KEY_PREFIX) }
@@ -333,28 +353,43 @@ object ColmiChartOverlay {
             .filter { !(primarySeries.key == "hr" && it.y <= 0.0) }
             .map { Math.round(it.x) to it.y }
 
-        val snippets = mutableListOf<String>()
+        val simpleSnippets = mutableListOf<String>()
+        val detailLines = mutableListOf<String>()
         for (ov in overlays) {
             val ovPairs = ov.samples.map { it.tsSec to it.value }
             val (xs, ys) = ColmiHealthAnalyzer.pairTimeSeries(primaryPairs, ovPairs, MAX_MATCH_DELTA_SEC)
             val stats = ColmiHealthAnalyzer.pearsonCorrelation(xs, ys)
             if (stats != null) {
-                snippets.add(
+                val strengthText = stats.strength.replaceFirstChar { it.uppercase() }
+                simpleSnippets.add("$primaryLabel vs ${ov.metric.shortLabel}: $strengthText")
+                val directionNote = when {
+                    kotlin.math.abs(stats.r) < 0.20 -> "No clear trend together in this window"
+                    stats.r > 0.0 -> "Both metrics tended to rise together"
+                    else -> "As one rose, the other tended to drop"
+                }
+                detailLines.add(
                     String.format(
                         Locale.US,
-                        "%s vs %s: %s (r=%+.2f, n=%d)",
+                        "%s vs %s\n%s (r = %+.2f, %d paired samples)\n%s",
                         primaryLabel,
-                        ov.metric.shortLabel,
-                        stats.strength,
+                        ov.label,
+                        strengthText,
                         stats.r,
                         stats.n,
+                        directionNote,
                     )
                 )
             } else {
-                snippets.add("${primaryLabel} vs ${ov.metric.shortLabel}: ${xs.size} overlapping pts (need 4+)")
+                simpleSnippets.add("$primaryLabel vs ${ov.metric.shortLabel}: Not enough overlap")
+                detailLines.add("$primaryLabel vs ${ov.label}\n${xs.size} overlapping samples (need at least 4 paired timestamps to compute correlation).")
             }
         }
-        return snippets.joinToString("  |  ")
+        if (simpleSnippets.isEmpty()) return null
+        detailLines.add("Scale: High >= 0.70, Moderate 0.40-0.69, Low 0.20-0.39, Minimal < 0.20. Same-day pairing is observational only.")
+        return OverlayCorrelationReport(
+            summary = simpleSnippets.joinToString("  |  "),
+            details = detailLines.joinToString("\n\n"),
+        )
     }
 
     @JvmStatic

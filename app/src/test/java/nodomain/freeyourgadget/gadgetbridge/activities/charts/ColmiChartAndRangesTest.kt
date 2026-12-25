@@ -4,6 +4,7 @@ import android.content.SharedPreferences
 import android.graphics.Color
 import nodomain.freeyourgadget.gadgetbridge.activities.SettingsActivity
 import nodomain.freeyourgadget.gadgetbridge.activities.charts.heartrate.HeartRateChartData
+import nodomain.freeyourgadget.gadgetbridge.activities.charts.mpchart.ChartDataBuilder
 import nodomain.freeyourgadget.gadgetbridge.activities.charts.spec.AxisSide
 import nodomain.freeyourgadget.gadgetbridge.activities.charts.spec.AxisSpec
 import nodomain.freeyourgadget.gadgetbridge.activities.charts.spec.ChartPoint
@@ -233,7 +234,7 @@ class ColmiChartAndRangesTest {
         )
         assertNotNull(corr)
         assertTrue(corr!!.r > 0.98)
-        assertTrue(corr.strength.contains("strong positive"))
+        assertTrue(corr.strength.contains("high positive correlation"))
         assertNull(ColmiHealthAnalyzer.pearsonCorrelation(listOf(1.0, 2.0), listOf(3.0, 4.0)))
 
         val paired = ColmiHealthAnalyzer.pairTimeSeries(
@@ -258,8 +259,56 @@ class ColmiChartAndRangesTest {
             )
         }
         val pairs = ColmiHealthAnalyzer.findCrossMetricCorrelations(days)
-        assertTrue(pairs.any { it.title == "Steps vs Avg Heart Rate" && it.stats.r > 0.9 })
+        val stepsHrPair = pairs.first { it.title == "Steps vs Avg Heart Rate" }
+        assertTrue(stepsHrPair.stats.r > 0.9)
+        assertFalse(stepsHrPair.interpretation.contains("r ="))
+        assertTrue(stepsHrPair.interpretation.contains("High positive correlation"))
+        assertTrue(stepsHrPair.technicalDetails.contains("r ="))
         assertTrue(pairs.any { it.title == "Stress vs HRV" && it.stats.r < -0.9 })
+    }
+
+    @Test
+    fun overlayLinearConnectsHalfHourSamplesAndHidesRawRFromBanner() {
+        val stepsSpec = ChartSpec(
+            series = listOf(
+                ChartSeries(
+                    key = "steps",
+                    label = "Steps",
+                    points = (0 until 6).map { i -> ChartPoint(1000.0 + i * 1800.0, 100.0 + i * 150.0) },
+                    style = SeriesStyle.Line(Color.CYAN, curve = LineCurve.FLAT_AT_POINTS, showPoints = false, showLine = true),
+                )
+            ),
+            xAxis = AxisSpec(format = ChartValueFormat.TIME_OF_DAY, minimum = 0.0, maximum = 20000.0),
+            yAxis = AxisSpec(format = ChartValueFormat.INTEGER, minimum = 0.0, maximum = 1000.0),
+        )
+        val hrOverlay = ColmiChartOverlay.OverlayData(
+            metric = ColmiChartPrefs.OverlayMetric.HEART_RATE,
+            label = "Heart Rate",
+            unit = "bpm",
+            color = Color.RED,
+            format = ChartValueFormat.INTEGER,
+            // 30-minute spacing (1800s) used to fracture at maxGap=1200s
+            samples = (0 until 6).map { i -> ColmiChartOverlay.OverlaySample(1000L + i * 1800L, 62.0 + i * 6.0) },
+        )
+
+        val linearMerged = ColmiChartOverlay.buildMultiOverlaySpec(
+            stepsSpec,
+            listOf(hrOverlay),
+            mapOf(ColmiChartPrefs.OverlayMetric.HEART_RATE to ColmiChartPrefs.LineStyle.LINEAR),
+        )
+        val ovSeries = linearMerged.series.first { it.key == "overlay_heart_rate" }
+        val ovStyle = ovSeries.style as SeriesStyle.Line
+        assertTrue(ovStyle.showLine)
+        assertEquals(LineCurve.STRAIGHT, ovStyle.curve)
+        assertNull(ovStyle.maxGap)
+        assertEquals(1, ChartDataBuilder.segments(ovSeries).size)
+
+        val corrReport = ColmiChartOverlay.computeOverlayCorrelationReport(stepsSpec, listOf(hrOverlay))!!
+        assertTrue(corrReport.summary.contains("High positive correlation"))
+        assertFalse(corrReport.summary.contains("r="))
+        assertFalse(corrReport.summary.contains("r ="))
+        assertTrue(corrReport.details.contains("r ="))
+        assertTrue(corrReport.details.contains("paired samples"))
     }
 
     @Test

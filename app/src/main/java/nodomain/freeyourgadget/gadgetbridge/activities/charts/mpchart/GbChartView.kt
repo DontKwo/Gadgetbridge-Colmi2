@@ -222,7 +222,7 @@ class GbChartView @JvmOverloads constructor(
         ) {
             ColmiChartOverlay.loadMultipleAsync(context, device, overlayMetrics, minX.toLong(), maxX.toLong()) { loadedOverlays ->
                 if (gen != overlayGeneration || loadedOverlays.isEmpty()) {
-                    broadcastCorrelation(context, "")
+                    broadcastCorrelation(context, "", "")
                     return@loadMultipleAsync
                 }
                 val styleMap = loadedOverlays.associate { it.metric to ColmiChartPrefs.getOverlayLineStyle(context, it.metric) }
@@ -259,20 +259,21 @@ class GbChartView @JvmOverloads constructor(
                     legend.entries = customEntries
                     notifyDataSetChanged()
                     invalidate()
-                    val corr = ColmiChartOverlay.computeOverlayCorrelationSummary(spec, loadedOverlays).orEmpty()
-                    broadcastCorrelation(context, corr)
+                    val report = ColmiChartOverlay.computeOverlayCorrelationReport(spec, loadedOverlays)
+                    broadcastCorrelation(context, report?.summary.orEmpty(), report?.details.orEmpty())
                 } else {
-                    broadcastCorrelation(context, "")
+                    broadcastCorrelation(context, "", "")
                 }
             }
         } else {
-            broadcastCorrelation(context, "")
+            broadcastCorrelation(context, "", "")
         }
     }
 
-    private fun broadcastCorrelation(ctx: Context, summary: String) {
+    private fun broadcastCorrelation(ctx: Context, summary: String, details: String) {
         val intent = android.content.Intent(ColmiChartOverlay.ACTION_OVERLAY_CORRELATION)
         intent.putExtra(ColmiChartOverlay.EXTRA_CORRELATION_SUMMARY, summary)
+        intent.putExtra(ColmiChartOverlay.EXTRA_CORRELATION_DETAILS, details)
         androidx.localbroadcastmanager.content.LocalBroadcastManager.getInstance(ctx).sendBroadcast(intent)
     }
 

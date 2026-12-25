@@ -232,8 +232,8 @@ object ColmiChartPrefs {
                 val nextStyle = when (lineStyle) {
                     LineStyle.DEFAULT -> style
                     LineStyle.DOTS_ONLY -> style.copy(showLine = false, showPoints = true, filled = false)
-                    LineStyle.LINEAR -> style.copy(showLine = true, showPoints = true, curve = LineCurve.STRAIGHT)
-                    LineStyle.POLYNOMIAL -> style.copy(showLine = true, showPoints = true, curve = LineCurve.SMOOTH)
+                    LineStyle.LINEAR -> style.copy(showLine = true, showPoints = true, curve = LineCurve.STRAIGHT, maxGap = null)
+                    LineStyle.POLYNOMIAL -> style.copy(showLine = true, showPoints = true, curve = LineCurve.SMOOTH, maxGap = null)
                 }
                 series.copy(style = nextStyle)
             }

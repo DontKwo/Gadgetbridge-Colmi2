@@ -262,12 +262,13 @@ class ColmiHealthAnalysisActivity : AbstractGBActivity() {
                 text = if (report.daysWithData < 4) {
                     "Need at least 4 synced days of overlapping metrics (${report.daysWithData} logged so far) to calculate daily correlations. You can still inspect same-day hourly correlation by adding an overlay on any Chart."
                 } else {
-                    "No strong daily linear correlations (|r| >= 0.25) detected across these metrics yet."
+                    "No strong day-to-day correlations detected across these metrics yet."
                 }
                 textSize = 13.5f
                 setPadding(0, (4 * dp).toInt(), 0, 0)
             })
         } else {
+            val detailLines = mutableListOf<String>()
             for (c in report.correlations) {
                 corrBox.addView(TextView(this).apply {
                     text = c.title
@@ -281,6 +282,38 @@ class ColmiHealthAnalysisActivity : AbstractGBActivity() {
                     setTextColor(secondaryText)
                     setPadding(0, (2 * dp).toInt(), 0, (4 * dp).toInt())
                 })
+                if (c.technicalDetails.isNotBlank()) {
+                    detailLines.add("${c.title}: ${c.technicalDetails}")
+                }
+            }
+            if (detailLines.isNotEmpty()) {
+                val detailsView = TextView(this).apply {
+                    text = detailLines.joinToString("\n")
+                    textSize = 12f
+                    setTextColor(secondaryText)
+                    setPadding(0, (6 * dp).toInt(), 0, (4 * dp).toInt())
+                    visibility = View.GONE
+                }
+                val toggleBtn = MaterialButton(
+                    this,
+                    null,
+                    com.google.android.material.R.attr.materialButtonOutlinedStyle,
+                ).apply {
+                    text = "More details"
+                    textSize = 12f
+                    minimumHeight = (44 * dp).toInt()
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ).apply { topMargin = (6 * dp).toInt() }
+                    setOnClickListener {
+                        val show = detailsView.visibility != View.VISIBLE
+                        detailsView.visibility = if (show) View.VISIBLE else View.GONE
+                        text = if (show) "Hide details" else "More details"
+                    }
+                }
+                corrBox.addView(toggleBtn)
+                corrBox.addView(detailsView)
             }
         }
         contentContainer.addView(corrCard)

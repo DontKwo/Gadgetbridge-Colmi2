@@ -8,6 +8,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.CheckBox
 import android.widget.LinearLayout
+import android.widget.PopupMenu
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
@@ -18,7 +19,7 @@ import nodomain.freeyourgadget.gadgetbridge.util.GB
 
 /**
  * Multi-overlay picker allowing up to [ColmiChartPrefs.MAX_ACTIVE_OVERLAYS] correlated metrics
- * per chart tab, with an independent line style selector (Default / Dots / Linear / Poly) per metric.
+ * per chart tab, with an independent line style selector (Auto / Dots / Linear / Poly) per plot.
  */
 object ColmiOverlayDialog {
 
@@ -34,6 +35,7 @@ object ColmiOverlayDialog {
             it != ColmiChartPrefs.OverlayMetric.NONE && it != primaryMetric
         }
         val selected = ColmiChartPrefs.getOverlaysForChart(context, chartKey).toMutableList()
+        var primaryStyleDraft = ColmiChartPrefs.getLineStyle(context)
         val styleDraft = HashMap<ColmiChartPrefs.OverlayMetric, ColmiChartPrefs.LineStyle>()
         for (m in candidates) {
             styleDraft[m] = ColmiChartPrefs.getOverlayLineStyle(context, m)
@@ -47,12 +49,30 @@ object ColmiOverlayDialog {
         root.addView(list)
 
         val subtitle = TextView(context).apply {
-            text = "Pick up to ${ColmiChartPrefs.MAX_ACTIVE_OVERLAYS} metrics to correlate on this chart, and tap Style to pick dots or curve per metric."
+            text = "Pick up to ${ColmiChartPrefs.MAX_ACTIVE_OVERLAYS} metrics to correlate, and tap any style pill to pick Dots, Linear, or Poly for each plot."
             textSize = 12.5f
             alpha = 0.8f
             setPadding(0, 0, 0, (10 * dp).toInt())
         }
         list.addView(subtitle)
+
+        if (primaryMetric != null) {
+            val mainRow = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, (4 * dp).toInt(), 0, (8 * dp).toInt())
+            }
+            mainRow.addView(TextView(context).apply {
+                text = "Main plot: ${primaryMetric.shortLabel}"
+                textSize = 14f
+                setTypeface(null, android.graphics.Typeface.BOLD)
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            })
+            mainRow.addView(buildStylePickerButton(context, dp, primaryStyleDraft) { picked ->
+                primaryStyleDraft = picked
+            })
+            list.addView(mainRow)
+        }
 
         val checkBoxes = HashMap<ColmiChartPrefs.OverlayMetric, CheckBox>()
         for (metric in candidates) {
@@ -105,23 +125,9 @@ object ColmiOverlayDialog {
             }
             row.addView(label)
 
-            val styleBtn = MaterialButton(
-                context,
-                null,
-                com.google.android.material.R.attr.materialButtonOutlinedStyle,
-            ).apply {
-                text = styleLabel(styleDraft[metric] ?: ColmiChartPrefs.LineStyle.DEFAULT)
-                textSize = 11.5f
-                minimumHeight = (36 * dp).toInt()
-                setPadding((10 * dp).toInt(), 0, (10 * dp).toInt(), 0)
-                setOnClickListener {
-                    val cur = styleDraft[metric] ?: ColmiChartPrefs.LineStyle.DEFAULT
-                    val next = nextStyle(cur)
-                    styleDraft[metric] = next
-                    text = styleLabel(next)
-                }
-            }
-            row.addView(styleBtn)
+            row.addView(buildStylePickerButton(context, dp, styleDraft[metric] ?: ColmiChartPrefs.LineStyle.DEFAULT) { picked ->
+                styleDraft[metric] = picked
+            })
             list.addView(row)
         }
 
@@ -134,6 +140,7 @@ object ColmiOverlayDialog {
             }
             .setNegativeButton(android.R.string.cancel, null)
             .setPositiveButton(android.R.string.ok) { _, _ ->
+                ColmiChartPrefs.setLineStyle(primaryStyleDraft)
                 for ((m, st) in styleDraft) {
                     ColmiChartPrefs.setOverlayLineStyle(m, st)
                 }
@@ -143,12 +150,42 @@ object ColmiOverlayDialog {
             .show()
     }
 
-    private fun nextStyle(cur: ColmiChartPrefs.LineStyle): ColmiChartPrefs.LineStyle {
-        return when (cur) {
-            ColmiChartPrefs.LineStyle.DEFAULT -> ColmiChartPrefs.LineStyle.DOTS_ONLY
-            ColmiChartPrefs.LineStyle.DOTS_ONLY -> ColmiChartPrefs.LineStyle.LINEAR
-            ColmiChartPrefs.LineStyle.LINEAR -> ColmiChartPrefs.LineStyle.POLYNOMIAL
-            ColmiChartPrefs.LineStyle.POLYNOMIAL -> ColmiChartPrefs.LineStyle.DEFAULT
+    private fun buildStylePickerButton(
+        context: Context,
+        dp: Float,
+        initial: ColmiChartPrefs.LineStyle,
+        onPicked: (ColmiChartPrefs.LineStyle) -> Unit,
+    ): MaterialButton {
+        return MaterialButton(
+            context,
+            null,
+            com.google.android.material.R.attr.materialButtonOutlinedStyle,
+        ).apply {
+            text = "${styleLabel(initial)} v"
+            textSize = 11.5f
+            isAllCaps = false
+            minimumHeight = (44 * dp).toInt()
+            minWidth = (76 * dp).toInt()
+            setPadding((10 * dp).toInt(), 0, (10 * dp).toInt(), 0)
+            setOnClickListener { anchor ->
+                val menu = PopupMenu(context, anchor)
+                val options = listOf(
+                    ColmiChartPrefs.LineStyle.DEFAULT to "Auto (default)",
+                    ColmiChartPrefs.LineStyle.DOTS_ONLY to "Dots only",
+                    ColmiChartPrefs.LineStyle.LINEAR to "Linear (connected lines)",
+                    ColmiChartPrefs.LineStyle.POLYNOMIAL to "Poly (smooth curve)",
+                )
+                options.forEachIndexed { idx, (_, title) ->
+                    menu.menu.add(0, idx, idx, title)
+                }
+                menu.setOnMenuItemClickListener { item ->
+                    val chosen = options[item.itemId].first
+                    onPicked(chosen)
+                    text = "${styleLabel(chosen)} v"
+                    true
+                }
+                menu.show()
+            }
         }
     }
 

@@ -106,7 +106,10 @@ public class ActivityChartsActivity extends AbstractGBActivity implements Charts
     private Date mStartDate;
     private Date mEndDate;
     private SwipeRefreshLayout swipeLayout;
+    private View correlationBar;
     private android.widget.TextView correlationBanner;
+    private View correlationDetailsBtn;
+    private String latestCorrelationDetails = "";
     LimitedQueue<Integer, ActivityAmounts> mActivityAmountCache = new LimitedQueue<>(60);
 
     List<String> enabledTabsList;
@@ -140,20 +143,46 @@ public class ActivityChartsActivity extends AbstractGBActivity implements Charts
                     }
                     break;
                 case ColmiChartOverlay.ACTION_OVERLAY_CORRELATION:
-                    updateCorrelationBanner(intent.getStringExtra(ColmiChartOverlay.EXTRA_CORRELATION_SUMMARY));
+                    updateCorrelationBanner(
+                            intent.getStringExtra(ColmiChartOverlay.EXTRA_CORRELATION_SUMMARY),
+                            intent.getStringExtra(ColmiChartOverlay.EXTRA_CORRELATION_DETAILS)
+                    );
                     break;
             }
         }
     };
 
-    private void updateCorrelationBanner(final String summary) {
-        if (correlationBanner == null) return;
+    private void updateCorrelationBanner(final String summary, final String details) {
+        if (correlationBar == null || correlationBanner == null) return;
+        latestCorrelationDetails = details != null ? details : "";
         if (summary == null || summary.isEmpty()) {
-            correlationBanner.setVisibility(View.GONE);
+            correlationBar.setVisibility(View.GONE);
         } else {
             correlationBanner.setText(summary);
-            correlationBanner.setVisibility(View.VISIBLE);
+            if (correlationDetailsBtn != null) {
+                correlationDetailsBtn.setVisibility(latestCorrelationDetails.isEmpty() ? View.GONE : View.VISIBLE);
+            }
+            correlationBar.setVisibility(View.VISIBLE);
         }
+    }
+
+    private void showCorrelationDetailsDialog() {
+        if (latestCorrelationDetails == null || latestCorrelationDetails.isEmpty()) {
+            final Intent analysisIntent = new Intent(this, ColmiHealthAnalysisActivity.class);
+            analysisIntent.putExtra(GBDevice.EXTRA_DEVICE, getDevice());
+            startActivity(analysisIntent);
+            return;
+        }
+        new com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+                .setTitle("Overlay correlation details")
+                .setMessage(latestCorrelationDetails)
+                .setNeutralButton("Health Analysis", (d, w) -> {
+                    final Intent analysisIntent = new Intent(this, ColmiHealthAnalysisActivity.class);
+                    analysisIntent.putExtra(GBDevice.EXTRA_DEVICE, getDevice());
+                    startActivity(analysisIntent);
+                })
+                .setPositiveButton(android.R.string.ok, null)
+                .show();
     }
 
     private void refreshBusyState(final GBDevice dev) {
@@ -234,13 +263,14 @@ public class ActivityChartsActivity extends AbstractGBActivity implements Charts
         }
 
         swipeLayout = findViewById(R.id.activity_swipe_layout);
+        correlationBar = findViewById(R.id.charts_correlation_bar);
         correlationBanner = findViewById(R.id.charts_correlation_banner);
+        correlationDetailsBtn = findViewById(R.id.charts_correlation_details_btn);
+        if (correlationDetailsBtn != null) {
+            correlationDetailsBtn.setOnClickListener(v -> showCorrelationDetailsDialog());
+        }
         if (correlationBanner != null) {
-            correlationBanner.setOnClickListener(v -> {
-                final Intent analysisIntent = new Intent(this, ColmiHealthAnalysisActivity.class);
-                analysisIntent.putExtra(GBDevice.EXTRA_DEVICE, getDevice());
-                startActivity(analysisIntent);
-            });
+            correlationBanner.setOnClickListener(v -> showCorrelationDetailsDialog());
         }
         swipeLayout.setOnRefreshListener(() -> swipeLayout.setRefreshing(false));
         swipeLayout.setEnabled(false);
@@ -261,7 +291,7 @@ public class ActivityChartsActivity extends AbstractGBActivity implements Charts
             @Override
             public void onPageSelected(final int position) {
                 backToOverview.setEnabled(false);
-                updateCorrelationBanner("");
+                updateCorrelationBanner("", "");
                 invalidateOptionsMenu();
             }
         });
