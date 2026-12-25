@@ -53,6 +53,7 @@ import com.google.android.material.snackbar.Snackbar
 import kotlinx.coroutines.launch
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import nodomain.freeyourgadget.gadgetbridge.R
+import nodomain.freeyourgadget.gadgetbridge.activities.charts.ColmiHealthRanges
 import nodomain.freeyourgadget.gadgetbridge.activities.charts.ColmiHealthRangesDialog
 import nodomain.freeyourgadget.gadgetbridge.activities.dashboard.DashboardCalendarActivity
 import nodomain.freeyourgadget.gadgetbridge.activities.dashboard.DashboardEditModeController
@@ -368,12 +369,18 @@ class DashboardFragment : Fragment(), MenuProvider, HeaderShadePage, DashboardGr
 
     override fun onEditClick(item: PlacedWidget, button: View) {
         val instanceId = item.instance.instanceId
+        val widgetTopic = ColmiHealthRanges.topicFromWidgetId(item.widget.id)
         val popup = PopupMenu(requireContext(), button)
         popup.inflate(R.menu.dashboard_widget_edit_menu)
         popup.menu.findItem(R.id.dashboard_widget_variant).isVisible = item.widget.variants.size > 1
+        popup.menu.findItem(R.id.dashboard_widget_health_ranges)?.isVisible =
+            widgetTopic != ColmiHealthRanges.MetricTopic.ALL
         popup.setOnMenuItemClickListener { menuItem ->
             when (menuItem.itemId) {
                 R.id.dashboard_widget_variant -> showVariantSheet(item)
+                R.id.dashboard_widget_health_ranges -> {
+                    ColmiHealthRangesDialog.show(requireContext(), widgetTopic)
+                }
                 R.id.dashboard_widget_settings -> viewModel.onOpenSettings(instanceId)
 
                 R.id.dashboard_widget_duplicate -> viewModel.onDuplicate(instanceId)

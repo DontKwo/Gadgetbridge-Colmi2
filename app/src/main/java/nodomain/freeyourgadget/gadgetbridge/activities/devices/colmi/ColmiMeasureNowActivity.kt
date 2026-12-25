@@ -7,6 +7,7 @@ import android.content.IntentFilter
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
@@ -20,6 +21,7 @@ import com.google.android.material.progressindicator.LinearProgressIndicator
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.activities.AbstractGBActivity
+import nodomain.freeyourgadget.gadgetbridge.activities.charts.ColmiHealthRanges
 import nodomain.freeyourgadget.gadgetbridge.activities.charts.ColmiHealthRangesDialog
 import nodomain.freeyourgadget.gadgetbridge.devices.ColmiHeartRateSampleProvider
 import nodomain.freeyourgadget.gadgetbridge.devices.ColmiHrvValueSampleProvider
@@ -288,7 +290,15 @@ class ColmiMeasureNowActivity : AbstractGBActivity() {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             )
-            setOnClickListener { ColmiHealthRangesDialog.show(this@ColmiMeasureNowActivity) }
+            setOnClickListener {
+                val topic = when (activeType) {
+                    YawellRingConstants.MEASURE_TYPE_SPO2 -> ColmiHealthRanges.MetricTopic.SPO2
+                    YawellRingConstants.MEASURE_TYPE_STRESS -> ColmiHealthRanges.MetricTopic.STRESS
+                    YawellRingConstants.MEASURE_TYPE_HRV -> ColmiHealthRanges.MetricTopic.HRV
+                    else -> ColmiHealthRanges.MetricTopic.HEART_RATE
+                }
+                ColmiHealthRangesDialog.show(this@ColmiMeasureNowActivity, topic, device)
+            }
         }
         container.addView(rangesBtn)
 
@@ -309,6 +319,14 @@ class ColmiMeasureNowActivity : AbstractGBActivity() {
         super.onStop()
         LocalBroadcastManager.getInstance(this).unregisterReceiver(resultReceiver)
         stopActiveMeasurement(sendStopCommand = true, cancelBatch = true)
+    }
+
+    override fun onOptionsItemSelected(item: MenuItem): Boolean {
+        if (item.itemId == android.R.id.home) {
+            onBackPressedDispatcher.onBackPressed()
+            return true
+        }
+        return super.onOptionsItemSelected(item)
     }
 
     private fun startMeasureAll() {

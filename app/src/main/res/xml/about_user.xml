@@ -137,4 +137,51 @@
             android:title="@string/activity_prefs_goal_hydration_ml"
             app:useSimpleSummaryProvider="true" />
     </PreferenceCategory>
+
+    <PreferenceCategory
+        android:key="pref_category_colmi_health_ranges"
+        android:title="@string/colmi_about_you_ranges_category">
+
+        <Preference
+            android:key="about_you_range_heart_rate"
+            android:selectable="false"
+            android:title="Heart Rate"
+            app:iconSpaceReserved="false" />
+
+        <Preference
+            android:key="about_you_range_spo2"
+            android:selectable="false"
+            android:title="Blood Oxygen (SpO2)"
+            app:iconSpaceReserved="false" />
+
+        <Preference
+            android:key="about_you_range_temperature"
+            android:selectable="false"
+            android:title="Skin Temperature"
+            app:iconSpaceReserved="false" />
+
+        <Preference
+            android:key="about_you_range_hrv"
+            android:selectable="false"
+            android:title="HRV (RMSSD)"
+            app:iconSpaceReserved="false" />
+
+        <Preference
+            android:key="about_you_range_stress"
+            android:selectable="false"
+            android:title="Stress Index"
+            app:iconSpaceReserved="false" />
+
+        <Preference
+            android:key="about_you_range_sleep"
+            android:selectable="false"
+            android:title="Sleep Duration"
+            app:iconSpaceReserved="false" />
+
+        <Preference
+            android:key="about_you_range_steps"
+            android:selectable="false"
+            android:title="Daily Steps"
+            app:iconSpaceReserved="false" />
+    </PreferenceCategory>
 </PreferenceScreen>

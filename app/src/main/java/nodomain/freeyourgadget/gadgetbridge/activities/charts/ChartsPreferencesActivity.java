@@ -23,6 +23,7 @@ import android.text.InputType;
 import androidx.preference.Preference;
 import androidx.preference.PreferenceCategory;
 import androidx.preference.PreferenceFragmentCompat;
+import androidx.preference.SwitchPreferenceCompat;
 
 import com.mobeta.android.dslv.DragSortListPreference;
 
@@ -87,6 +88,7 @@ public class ChartsPreferencesActivity extends AbstractSettingsActivityV2 {
             setInputTypeFor(GBPrefs.CHART_MIN_HEART_RATE, InputType.TYPE_CLASS_NUMBER);
             bindHeartRatePrefRefresh(GBPrefs.CHART_MAX_HEART_RATE);
             bindHeartRatePrefRefresh(GBPrefs.CHART_MIN_HEART_RATE);
+            bindAutoZoomBoundsVisibility();
             setInputTypeFor("chart_sleep_lines_limit", InputType.TYPE_CLASS_NUMBER);
             setInputTypeFor("chart_list_min_session_length", InputType.TYPE_CLASS_NUMBER);
             setInputTypeFor("chart_list_max_idle_phase_length", InputType.TYPE_CLASS_NUMBER);
@@ -100,6 +102,31 @@ public class ChartsPreferencesActivity extends AbstractSettingsActivityV2 {
                     startActivity(enableIntent);
                     return true;
                 });
+            }
+        }
+
+        private void bindAutoZoomBoundsVisibility() {
+            final SwitchPreferenceCompat autoZoomPref = findPreference(ColmiChartPrefs.PREF_CHART_AUTO_ZOOM_Y);
+            if (autoZoomPref == null) {
+                updateManualBoundsVisibility(false);
+                return;
+            }
+            updateManualBoundsVisibility(autoZoomPref.isChecked());
+            autoZoomPref.setOnPreferenceChangeListener((preference, newValue) -> {
+                final boolean enabled = Boolean.TRUE.equals(newValue);
+                updateManualBoundsVisibility(enabled);
+                return true;
+            });
+        }
+
+        private void updateManualBoundsVisibility(final boolean autoZoomEnabled) {
+            final Preference minHr = findPreference(GBPrefs.CHART_MIN_HEART_RATE);
+            final Preference maxHr = findPreference(GBPrefs.CHART_MAX_HEART_RATE);
+            if (minHr != null) {
+                minHr.setVisible(!autoZoomEnabled);
+            }
+            if (maxHr != null) {
+                maxHr.setVisible(!autoZoomEnabled);
             }
         }
 

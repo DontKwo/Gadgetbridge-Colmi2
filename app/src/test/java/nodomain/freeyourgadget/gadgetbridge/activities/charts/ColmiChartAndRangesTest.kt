@@ -107,9 +107,15 @@ class ColmiChartAndRangesTest {
             temperatureUnit = TemperatureUnit.FAHRENHEIT,
         )
         assertEquals(187, ColmiHealthRanges.estimatedMaxHeartRate(30))
-        val cards = ColmiHealthRanges.buildCards(profile, ColmiHealthRanges.MetricTopic.TEMPERATURE)
-        assertEquals(ColmiHealthRanges.MetricTopic.TEMPERATURE, cards.first().topic)
-        assertTrue(cards.first().healthyRange.contains("°F"))
-        assertTrue(cards.any { it.topic == ColmiHealthRanges.MetricTopic.HEART_RATE && it.healthyRange.contains("187 bpm") })
+        val focused = ColmiHealthRanges.buildCards(profile, ColmiHealthRanges.MetricTopic.TEMPERATURE)
+        assertEquals(1, focused.size)
+        assertEquals(ColmiHealthRanges.MetricTopic.TEMPERATURE, focused.first().topic)
+        assertTrue(focused.first().healthyRange.contains("°F"))
+
+        val allCards = ColmiHealthRanges.buildCards(profile, ColmiHealthRanges.MetricTopic.ALL)
+        assertEquals(7, allCards.size)
+        assertTrue(allCards.any { it.topic == ColmiHealthRanges.MetricTopic.HEART_RATE && it.healthyRange.contains("187 bpm") })
+        assertEquals(ColmiHealthRanges.MetricTopic.HRV, ColmiHealthRanges.topicFromWidgetId("hrv"))
+        assertEquals(ColmiHealthRanges.StatusTone.IN_RANGE, ColmiHealthRanges.evaluateStatus(allCards.first(), 72.0).second)
     }
 }

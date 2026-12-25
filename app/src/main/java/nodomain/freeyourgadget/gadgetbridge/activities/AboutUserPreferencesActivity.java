@@ -45,7 +45,11 @@ import org.slf4j.LoggerFactory;
 
 import nodomain.freeyourgadget.gadgetbridge.GBApplication;
 import nodomain.freeyourgadget.gadgetbridge.R;
+import nodomain.freeyourgadget.gadgetbridge.activities.charts.ColmiHealthRanges;
 import nodomain.freeyourgadget.gadgetbridge.devices.DeviceManager;
+import nodomain.freeyourgadget.gadgetbridge.model.ActivityUser;
+
+import java.util.List;
 
 public class AboutUserPreferencesActivity extends AbstractSettingsActivityV2 {
     private static final Logger LOG = LoggerFactory.getLogger(AboutUserPreferencesActivity.class);
@@ -87,6 +91,44 @@ public class AboutUserPreferencesActivity extends AbstractSettingsActivityV2 {
             setInputTypeFor(PREF_USER_ACTIVETIME_MINUTES, InputType.TYPE_CLASS_NUMBER);
             setInputTypeFor(PREF_USER_STEP_LENGTH_CM, InputType.TYPE_CLASS_NUMBER);
             setInputTypeFor(PREF_USER_DISTANCE_METERS, InputType.TYPE_CLASS_NUMBER);
+
+            refreshPersonalizedRanges();
+        }
+
+        @Override
+        public void onResume() {
+            super.onResume();
+            refreshPersonalizedRanges();
+        }
+
+        private void refreshPersonalizedRanges() {
+            final ColmiHealthRanges.ProfileContext profile = ColmiHealthRanges.profileFromUser(
+                    new ActivityUser(),
+                    GBApplication.getPrefs().getTemperatureUnit(),
+                    java.time.LocalDate.now()
+            );
+            final List<ColmiHealthRanges.RangeCard> cards = ColmiHealthRanges.buildCards(
+                    profile,
+                    ColmiHealthRanges.MetricTopic.ALL
+            );
+            for (final ColmiHealthRanges.RangeCard card : cards) {
+                final String key = switch (card.getTopic()) {
+                    case HEART_RATE -> "about_you_range_heart_rate";
+                    case SPO2 -> "about_you_range_spo2";
+                    case TEMPERATURE -> "about_you_range_temperature";
+                    case HRV -> "about_you_range_hrv";
+                    case STRESS -> "about_you_range_stress";
+                    case SLEEP -> "about_you_range_sleep";
+                    case STEPS -> "about_you_range_steps";
+                    default -> null;
+                };
+                if (key == null) continue;
+                final Preference pref = findPreference(key);
+                if (pref != null) {
+                    pref.setTitle(card.getTitle());
+                    pref.setSummary(card.getHealthyRange() + "\n" + card.getGuidance());
+                }
+            }
         }
 
         /**
@@ -110,7 +152,9 @@ public class AboutUserPreferencesActivity extends AbstractSettingsActivityV2 {
                 if (refreshDeviceList) {
                     final Intent refreshIntent = new Intent(DeviceManager.ACTION_REFRESH_DEVICELIST);
                     LocalBroadcastManager.getInstance(requireActivity().getApplicationContext()).sendBroadcast(refreshIntent);
-                    return true;
+                }
+                if (getView() != null) {
+                    getView().post(this::refreshPersonalizedRanges);
                 }
                 return true;
             });

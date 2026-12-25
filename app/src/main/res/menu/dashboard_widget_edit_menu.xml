@@ -6,6 +6,10 @@
         android:title="@string/pref_widget_variant_title" />
 
     <item
+        android:id="@+id/dashboard_widget_health_ranges"
+        android:title="@string/colmi_health_ranges_menu" />
+
+    <item
         android:id="@+id/dashboard_widget_settings"
         android:title="@string/action_settings" />
 

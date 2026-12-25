@@ -41,6 +41,7 @@
     <string name="colmi_chart_auto_zoom_turn_on">Turn Auto-Zoom ON</string>
     <string name="colmi_chart_auto_zoom_turn_off">Turn Auto-Zoom OFF</string>
     <string name="colmi_health_ranges_menu">Healthy human ranges</string>
+    <string name="colmi_about_you_ranges_category">Your personalized healthy chart ranges</string>
     <string name="colmi_gestures_screen_title">Gestures</string>
     <string name="colmi_gestures_screen_summary">Two-stage accelerometer gestures (arm + command) with media &amp; intent actions</string>
     <string name="colmi_gestures_info_title">How gestures &amp; Interval mode interact</string>

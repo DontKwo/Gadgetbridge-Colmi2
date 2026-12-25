@@ -75,6 +75,29 @@ class GbChartView @JvmOverloads constructor(
         }
 
         override fun onSingleTapUp(e: MotionEvent): Boolean {
+            if (zoomable) return false
+            return handleTapSelection(e)
+        }
+
+        override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
+            if (!zoomable) return false
+            return handleTapSelection(e)
+        }
+
+        override fun onDoubleTap(e: MotionEvent): Boolean {
+            if (!zoomable || data == null) return false
+            if (!viewPortHandler.isFullyZoomedOut) {
+                fitScreen()
+            } else {
+                zoom(2.2f, 1f, e.x, e.y)
+            }
+            lastAutoZoomMinX = Double.NaN
+            lastAutoZoomMaxX = Double.NaN
+            invalidate()
+            return true
+        }
+
+        private fun handleTapSelection(e: MotionEvent): Boolean {
             // View.onTouchEvent(), through super.onTouchEvent(), already clicks a view with a click listener
             if (hasOnClickListeners()) return false
             performClick()
@@ -109,6 +132,9 @@ class GbChartView @JvmOverloads constructor(
             field = value
             isDragEnabled = value
             isScaleXEnabled = value
+            isPinchZoomEnabled = value
+            isDragDecelerationEnabled = value
+            dragDecelerationFrictionCoef = 0.88f
             if (!value) fitScreen()
         }
 
@@ -377,15 +403,25 @@ class GbChartView @JvmOverloads constructor(
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         val handled = gestures.onTouchEvent(event)
+        if (zoomable && (event.pointerCount >= 2 || !viewPortHandler.isFullyZoomedOut)) {
+            parent?.requestDisallowInterceptTouchEvent(true)
+        }
         if (event.pointerCount > 1) {
             endScrub()
         } else {
             scrub(event)
         }
-        if (zoomable && scrubbing) {
-            return true
+        val result = if (zoomable && scrubbing) {
+            true
+        } else {
+            super.onTouchEvent(event) || handled
         }
-        return super.onTouchEvent(event) || handled
+        if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) {
+            if (!scrubbing) {
+                parent?.requestDisallowInterceptTouchEvent(false)
+            }
+        }
+        return result
     }
 
     private fun startScrub() {

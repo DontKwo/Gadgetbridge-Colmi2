@@ -24,11 +24,22 @@ object ColmiHealthRanges {
         STEPS,
     }
 
+    enum class StatusTone {
+        IN_RANGE,
+        ATTENTION,
+        NEUTRAL,
+    }
+
     data class RangeCard(
         val topic: MetricTopic,
         val title: String,
         val healthyRange: String,
         val guidance: String,
+        val refMin: Double,
+        val refMax: Double,
+        val scaleMin: Double,
+        val scaleMax: Double,
+        val unit: String,
     )
 
     data class ProfileContext(
@@ -42,13 +53,27 @@ object ColmiHealthRanges {
     @JvmStatic
     fun topicFromChartName(chartName: String?): MetricTopic {
         return when (chartName?.lowercase(Locale.ROOT)) {
-            "heartrate", "activity", "livestats" -> MetricTopic.HEART_RATE
+            "heartrate", "activity", "livestats", "heartrate_daily", "heartrate_week" -> MetricTopic.HEART_RATE
             "spo2" -> MetricTopic.SPO2
             "temperature" -> MetricTopic.TEMPERATURE
             "hrvstatus" -> MetricTopic.HRV
             "stress" -> MetricTopic.STRESS
             "sleep" -> MetricTopic.SLEEP
             "stepsweek", "calories", "activitylist" -> MetricTopic.STEPS
+            else -> MetricTopic.ALL
+        }
+    }
+
+    @JvmStatic
+    fun topicFromWidgetId(widgetId: String?): MetricTopic {
+        return when (widgetId?.lowercase(Locale.ROOT)) {
+            "heartrate" -> MetricTopic.HEART_RATE
+            "spo2" -> MetricTopic.SPO2
+            "temperature" -> MetricTopic.TEMPERATURE
+            "hrv" -> MetricTopic.HRV
+            "stress" -> MetricTopic.STRESS
+            "sleep" -> MetricTopic.SLEEP
+            "steps", "today", "goals", "calories", "distance" -> MetricTopic.STEPS
             else -> MetricTopic.ALL
         }
     }
@@ -98,12 +123,35 @@ object ColmiHealthRanges {
     }
 
     @JvmStatic
-    fun sleepHoursRange(ageYears: Int): String {
+    fun sleepHoursNumericRange(ageYears: Int): Pair<Double, Double> {
         return when {
-            ageYears < 13 -> "9–11 hours / night (school-age)"
-            ageYears < 18 -> "8–10 hours / night (teens)"
-            ageYears < 65 -> "7–9 hours / night (adults 18–64)"
-            else -> "7–8 hours / night (adults 65+)"
+            ageYears < 13 -> 9.0 to 11.0
+            ageYears < 18 -> 8.0 to 10.0
+            ageYears < 65 -> 7.0 to 9.0
+            else -> 7.0 to 8.0
+        }
+    }
+
+    @JvmStatic
+    fun sleepHoursRange(ageYears: Int): String {
+        val (lo, hi) = sleepHoursNumericRange(ageYears)
+        return when {
+            ageYears < 13 -> "${lo.toInt()}–${hi.toInt()} hrs / night (school-age)"
+            ageYears < 18 -> "${lo.toInt()}–${hi.toInt()} hrs / night (teens)"
+            ageYears < 65 -> "${lo.toInt()}–${hi.toInt()} hrs / night (adults 18–64)"
+            else -> "${lo.toInt()}–${hi.toInt()} hrs / night (adults 65+)"
+        }
+    }
+
+    @JvmStatic
+    fun evaluateStatus(card: RangeCard, reading: Double?): Pair<String, StatusTone> {
+        if (reading == null) {
+            return "No recent data" to StatusTone.NEUTRAL
+        }
+        return when {
+            reading < card.refMin -> "Below reference" to StatusTone.ATTENTION
+            reading > card.refMax -> "Above reference" to StatusTone.ATTENTION
+            else -> "In healthy range" to StatusTone.IN_RANGE
         }
     }
 
@@ -112,85 +160,102 @@ object ColmiHealthRanges {
         val maxHr = estimatedMaxHeartRate(profile.ageYears)
         val modLow = (maxHr * 0.50).roundToInt()
         val modHigh = (maxHr * 0.70).roundToInt()
-        val vigHigh = (maxHr * 0.85).roundToInt()
 
         val hrvRange = hrvTypicalRmssdRange(profile.ageYears)
+        val (sleepLo, sleepHi) = sleepHoursNumericRange(profile.ageYears)
         val sleepRange = sleepHoursRange(profile.ageYears)
 
-        val tempRange = if (profile.temperatureUnit == TemperatureUnit.FAHRENHEIT) {
-            "Peripheral finger skin: ~87.8–97.7 °F (oral core: ~97.0–99.0 °F)"
+        val isF = profile.temperatureUnit == TemperatureUnit.FAHRENHEIT
+        val tempRange = if (isF) {
+            "87.8–97.7 °F (finger skin)"
         } else {
-            "Peripheral finger skin: ~31.0–36.5 °C (oral core: ~36.1–37.2 °C)"
+            "31.0–36.5 °C (finger skin)"
         }
-
-        val heightM = profile.heightCm / 100.0
-        val bmi = if (heightM > 0.0) profile.weightKg / (heightM * heightM) else 0.0
-        val bmiNote = String.format(
-            Locale.ROOT,
-            "Profile %d yr, %d cm, %d kg (ref BMI %.1f).",
-            profile.ageYears,
-            profile.heightCm,
-            profile.weightKg,
-            bmi,
-        )
 
         val all = listOf(
             RangeCard(
-                MetricTopic.HEART_RATE,
-                "Heart Rate (Age ${profile.ageYears})",
-                "Resting: 60–100 bpm (fit athletes: 40–60 bpm) | Est. Max: ~$maxHr bpm",
-                "Moderate zone (~50–70%): $modLow–$modHigh bpm. Vigorous (~70–85%): $modHigh–$vigHigh bpm. " +
-                    "Sleeping HR normally drops 10–20% below daytime resting values.",
+                topic = MetricTopic.HEART_RATE,
+                title = "Heart Rate",
+                healthyRange = "60–100 bpm resting · Est. max ~$maxHr bpm (age ${profile.ageYears})",
+                guidance = "Moderate exercise zone ~$modLow–$modHigh bpm; well-trained athletes can rest at 40–60 bpm.",
+                refMin = 50.0,
+                refMax = 100.0,
+                scaleMin = 35.0,
+                scaleMax = 150.0,
+                unit = "bpm",
             ),
             RangeCard(
-                MetricTopic.SPO2,
-                "Blood Oxygen (SpO2)",
-                "Typical healthy range: 95%–100%",
-                "Readings of 90%–94% warrant re-measuring warm and still; persistent <90% can indicate hypoxemia or " +
-                    "loose fit/cold fingers on optical finger sensors. High altitude lowers baseline slightly.",
+                topic = MetricTopic.SPO2,
+                title = "Blood Oxygen (SpO2)",
+                healthyRange = "95%–100%",
+                guidance = "90–94% may reflect cold fingers or loose fit; persistent <90% warrants attention.",
+                refMin = 95.0,
+                refMax = 100.0,
+                scaleMin = 84.0,
+                scaleMax = 100.0,
+                unit = "%",
             ),
             RangeCard(
-                MetricTopic.TEMPERATURE,
-                "Skin Temperature",
-                tempRange,
-                "Ring sensors measure peripheral finger skin temperature, not internal core fever. Skin temp naturally " +
-                    "fluctuates +/- 1–2 °C across room temperature, blankets, sleep, and activity—watch your personal overnight trend.",
+                topic = MetricTopic.TEMPERATURE,
+                title = "Skin Temperature",
+                healthyRange = tempRange,
+                guidance = "Finger skin temp naturally runs 1–3 °C below oral core temp and shifts with room warmth.",
+                refMin = if (isF) 87.8 else 31.0,
+                refMax = if (isF) 97.7 else 36.5,
+                scaleMin = if (isF) 82.0 else 28.0,
+                scaleMax = if (isF) 102.0 else 39.0,
+                unit = if (isF) "°F" else "°C",
             ),
             RangeCard(
-                MetricTopic.HRV,
-                "Heart Rate Variability (HRV / RMSSD, Age ${profile.ageYears})",
-                "Typical peer range: ${hrvRange.first}–${hrvRange.last} ms",
-                "HRV declines naturally with age and varies widely between individuals. Sustained drops below your " +
-                    "7–14 day average often reflect heavy exercise, poor sleep, alcohol, or illness stress.",
+                topic = MetricTopic.HRV,
+                title = "HRV (RMSSD)",
+                healthyRange = "${hrvRange.first}–${hrvRange.last} ms (age ${profile.ageYears})",
+                guidance = "Higher overnight HRV generally tracks better recovery; compare against your own 7-day trend.",
+                refMin = hrvRange.first.toDouble(),
+                refMax = hrvRange.last.toDouble(),
+                scaleMin = 10.0,
+                scaleMax = 120.0,
+                unit = "ms",
             ),
             RangeCard(
-                MetricTopic.STRESS,
-                "Stress Index (Ring Scale 1–99)",
-                "Relaxed: 1–29 | Normal: 30–59 | Elevated: 60–79 | High: 80–99",
-                "Derived from autonomic HR/HRV balance while at rest. Brief spikes after exertion or caffeine are normal; " +
-                    "look at resting recovery periods.",
+                topic = MetricTopic.STRESS,
+                title = "Stress Index",
+                healthyRange = "1–59 relaxed / normal (60+ elevated)",
+                guidance = "Short spikes after movement or caffeine are normal; aim for low baseline during rest.",
+                refMin = 1.0,
+                refMax = 59.0,
+                scaleMin = 0.0,
+                scaleMax = 99.0,
+                unit = "",
             ),
             RangeCard(
-                MetricTopic.SLEEP,
-                "Sleep Duration (Age ${profile.ageYears})",
-                sleepRange,
-                "Typical adult sleep architecture: ~13–23% Deep, ~45–55% Light, ~20–25% REM. Consumer ring staging is " +
-                    "an estimate based on movement and heart rate.",
+                topic = MetricTopic.SLEEP,
+                title = "Sleep Duration",
+                healthyRange = sleepRange,
+                guidance = "Adults typically benefit from ~13–23% deep sleep and ~20–25% REM sleep.",
+                refMin = sleepLo,
+                refMax = sleepHi,
+                scaleMin = 4.0,
+                scaleMax = 12.0,
+                unit = "h",
             ),
             RangeCard(
-                MetricTopic.STEPS,
-                "Daily Activity & Steps",
-                "General adult target: 7,000–10,000+ steps/day",
-                "$bmiNote Large cohort studies link 7,000–9,000 daily steps with strong cardiovascular benefit; " +
-                    "30+ minutes of moderate intensity adds vigorous-zone heart benefit.",
+                topic = MetricTopic.STEPS,
+                title = "Daily Steps",
+                healthyRange = "7,000–10,000+ steps / day",
+                guidance = "Sustained 7,000–9,000+ daily steps strongly supports cardiovascular health.",
+                refMin = 7000.0,
+                refMax = 12000.0,
+                scaleMin = 0.0,
+                scaleMax = 15000.0,
+                unit = "steps",
             ),
         )
 
         return if (focus == MetricTopic.ALL) {
             all
         } else {
-            val prioritized = all.filter { it.topic == focus } + all.filter { it.topic != focus }
-            prioritized
+            all.filter { it.topic == focus }.ifEmpty { listOf(all.first()) }
         }
     }
 }

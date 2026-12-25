@@ -134,7 +134,7 @@ public abstract class AbstractSettingsActivityV2 extends AbstractGBActivity impl
         if (itemId == android.R.id.home) {
             // Simulate a back press, so that we don't actually exit the activity when
             // in a nested PreferenceScreen
-            this.onBackPressed();
+            getOnBackPressedDispatcher().onBackPressed();
             return true;
         }
 

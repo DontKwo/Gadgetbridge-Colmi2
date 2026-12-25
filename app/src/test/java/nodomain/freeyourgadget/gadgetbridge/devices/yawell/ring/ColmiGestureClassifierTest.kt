@@ -78,16 +78,37 @@ class ColmiGestureClassifierTest {
     }
 
     @Test
+    fun wristOrientationFlicksArmAndTriggerAtFiveHz() {
+        val classifier = ColmiGestureClassifier()
+        // Baseline steady posture (0, 0, 1)
+        assertEquals(
+            ColmiGestureClassifier.EventType.NONE,
+            classifier.onSample(1000L, 0.0, 0.0, 1.0).event,
+        )
+        // 5 Hz (~190 ms) wrist twist 1: mag stays ~1.0g, vector rotates to (1, 0, 0)
+        assertEquals(
+            ColmiGestureClassifier.EventType.NONE,
+            classifier.onSample(1190L, 1.0, 0.0, 0.0).event,
+        )
+        // Wrist twist 2 back at +200 ms -> ARMED
+        val armed = classifier.onSample(1390L, 0.0, 0.0, 1.0)
+        assertEquals(ColmiGestureClassifier.EventType.ARMED, armed.event)
+        // Command twist at +400 ms -> TRIGGERED
+        val triggered = classifier.onSample(1790L, 0.0, 1.0, 0.0)
+        assertEquals(ColmiGestureClassifier.EventType.TRIGGERED, triggered.event)
+    }
+
+    @Test
     fun sensitivityAdjustsDynamicThreshold() {
         val cLow = ColmiGestureClassifier()
         val cHigh = ColmiGestureClassifier()
-        // dynamicG = |1.45 - 1.0| = 0.45g: triggers HIGH (0.35g), ignored by LOW (0.85g)
-        cLow.onSample(1000L, 1.45, 0.0, 0.0, sensitivity = ColmiGestureClassifier.Sensitivity.LOW)
-        val outLow = cLow.onSample(1300L, 1.45, 0.0, 0.0, sensitivity = ColmiGestureClassifier.Sensitivity.LOW)
+        // Start at neutral rest (0, 0, 1), then mild flick -> |totalG - 1| = 0.25g, delta ~= 0.25g -> < 0.50g (LOW), >= 0.20g (HIGH)
+        cLow.onSample(1000L, 0.0, 0.0, 1.25, sensitivity = ColmiGestureClassifier.Sensitivity.LOW)
+        val outLow = cLow.onSample(1250L, 0.0, 0.0, 1.25, sensitivity = ColmiGestureClassifier.Sensitivity.LOW)
         assertEquals(ColmiGestureClassifier.State.IDLE, outLow.state)
 
-        cHigh.onSample(1000L, 1.45, 0.0, 0.0, sensitivity = ColmiGestureClassifier.Sensitivity.HIGH)
-        val outHigh = cHigh.onSample(1300L, 1.45, 0.0, 0.0, sensitivity = ColmiGestureClassifier.Sensitivity.HIGH)
+        cHigh.onSample(1000L, 0.0, 0.0, 1.25, sensitivity = ColmiGestureClassifier.Sensitivity.HIGH)
+        val outHigh = cHigh.onSample(1250L, 0.0, 0.0, 1.25, sensitivity = ColmiGestureClassifier.Sensitivity.HIGH)
         assertEquals(ColmiGestureClassifier.State.ARMED, outHigh.state)
     }
 }

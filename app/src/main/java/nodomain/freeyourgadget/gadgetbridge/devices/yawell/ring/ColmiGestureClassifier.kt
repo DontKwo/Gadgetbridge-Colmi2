@@ -13,9 +13,9 @@ import kotlin.math.sqrt
 class ColmiGestureClassifier {
 
     enum class Sensitivity(val prefValue: String, val dynamicGThreshold: Double) {
-        LOW("low", 0.85),
-        MEDIUM("medium", 0.55),
-        HIGH("high", 0.35);
+        LOW("low", 0.50),
+        MEDIUM("medium", 0.30),
+        HIGH("high", 0.20);
 
         companion object {
             @JvmStatic
@@ -52,6 +52,10 @@ class ColmiGestureClassifier {
     private var lastPeakMs: Long = 0L
     private var armedAtMs: Long = 0L
     private var cooldownUntilMs: Long = 0L
+    private var hasPrevSample: Boolean = false
+    private var prevGx: Double = 0.0
+    private var prevGy: Double = 0.0
+    private var prevGz: Double = 0.0
 
     fun reset() {
         state = State.IDLE
@@ -59,6 +63,10 @@ class ColmiGestureClassifier {
         lastPeakMs = 0L
         armedAtMs = 0L
         cooldownUntilMs = 0L
+        hasPrevSample = false
+        prevGx = 0.0
+        prevGy = 0.0
+        prevGz = 0.0
     }
 
     fun onSample(
@@ -71,7 +79,23 @@ class ColmiGestureClassifier {
         cooldownMs: Long = DEFAULT_COOLDOWN_MS,
     ): Output {
         val totalG = sqrt(gx * gx + gy * gy + gz * gz)
-        val dynamicG = abs(totalG - 1.0)
+        val magDeviationG = abs(totalG - 1.0)
+        // Stock firmware streams ~5 Hz (~190 ms/sample): sub-100 ms snaps often fall between samples,
+        // so consecutive-sample orientation/jerk change helps capture wrist twists & flicks reliably.
+        val deltaMagG = if (hasPrevSample) {
+            val dx = gx - prevGx
+            val dy = gy - prevGy
+            val dz = gz - prevGz
+            sqrt(dx * dx + dy * dy + dz * dz)
+        } else {
+            0.0
+        }
+        hasPrevSample = true
+        prevGx = gx
+        prevGy = gy
+        prevGz = gz
+
+        val dynamicG = maxOf(magDeviationG, deltaMagG * 0.75)
         val isPeak = dynamicG >= sensitivity.dynamicGThreshold &&
             (lastPeakMs == 0L || timestampMs - lastPeakMs >= PEAK_DEBOUNCE_MS)
 
@@ -136,7 +160,7 @@ class ColmiGestureClassifier {
     companion object {
         const val PEAK_DEBOUNCE_MS = 140L
         const val ARM_PAIR_MIN_GAP_MS = 150L
-        const val ARM_PAIR_MAX_GAP_MS = 950L
+        const val ARM_PAIR_MAX_GAP_MS = 1300L
         const val ARM_SETTLE_MS = 250L
         const val DEFAULT_ARM_WINDOW_MS = 4000L
         const val DEFAULT_COOLDOWN_MS = 3000L

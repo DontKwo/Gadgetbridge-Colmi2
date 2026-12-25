@@ -1505,25 +1505,25 @@
             android:exported="false"
             android:name=".activities.devices.colmi.ColmiMeasureNowActivity"
             android:label="@string/colmi_measure_now_title"
-            android:parentActivityName=".activities.ControlCenterv2" />
+            android:parentActivityName=".activities.devicesettings.DeviceSettingsActivity" />
 
         <activity
             android:exported="false"
             android:name=".activities.devices.colmi.ColmiGestureActivity"
             android:label="@string/colmi_gestures_screen_title"
-            android:parentActivityName=".activities.ControlCenterv2" />
+            android:parentActivityName=".activities.devicesettings.DeviceSettingsActivity" />
 
         <activity
             android:exported="false"
             android:name=".activities.devices.colmi.ColmiPacketInspectorActivity"
             android:label="@string/colmi_packet_inspector_title"
-            android:parentActivityName=".activities.ControlCenterv2" />
+            android:parentActivityName=".activities.devicesettings.DeviceSettingsActivity" />
 
         <activity
             android:exported="false"
             android:name=".activities.devices.colmi.ColmiRawSensorActivity"
             android:label="@string/colmi_raw_sensor_title"
-            android:parentActivityName=".activities.ControlCenterv2" />
+            android:parentActivityName=".activities.devicesettings.DeviceSettingsActivity" />
 
     </application>
 

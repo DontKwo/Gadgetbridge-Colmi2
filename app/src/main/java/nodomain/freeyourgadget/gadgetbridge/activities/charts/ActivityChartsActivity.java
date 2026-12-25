@@ -91,6 +91,7 @@ public class ActivityChartsActivity extends AbstractGBActivity implements Charts
 
     public static final String STATE_START_DATE = "stateStartDate";
     public static final String STATE_END_DATE = "stateEndDate";
+    private static final String STATE_ACTIVE_CHART = "stateActiveChart";
 
     public static final String EXTRA_FRAGMENT_ID = "fragmentId";
     public static final String EXTRA_SINGLE_FRAGMENT_NAME = "singleFragmentName";
@@ -194,11 +195,11 @@ public class ActivityChartsActivity extends AbstractGBActivity implements Charts
         LocalBroadcastManager.getInstance(this).registerReceiver(mReceiver, filterLocal);
 
         // Open the specified fragment, if any, and setup single page view if specified
-        final int tabFragmentIdToOpen = extras.getInt(EXTRA_FRAGMENT_ID, -1);
+        final int requestedTabFragmentId = extras.getInt(EXTRA_FRAGMENT_ID, -1);
         final String singleFragmentName = extras.getString(EXTRA_SINGLE_FRAGMENT_NAME, null);
         final int actionbarTitle = extras.getInt(EXTRA_ACTIONBAR_TITLE, 0);
 
-        if (tabFragmentIdToOpen >= 0 && singleFragmentName != null) {
+        if (requestedTabFragmentId >= 0 && singleFragmentName != null) {
             throw new IllegalArgumentException("Must specify either fragment ID or single fragment name, not both");
         }
 
@@ -206,6 +207,15 @@ public class ActivityChartsActivity extends AbstractGBActivity implements Charts
             enabledTabsList = Collections.singletonList(singleFragmentName);
         } else {
             enabledTabsList = fillChartsTabsList();
+        }
+
+        final int tabFragmentIdToOpen;
+        if (savedInstanceState != null) {
+            final String restoredChart = savedInstanceState.getString(STATE_ACTIVE_CHART);
+            final int restoredIndex = restoredChart != null ? enabledTabsList.indexOf(restoredChart) : -1;
+            tabFragmentIdToOpen = restoredIndex >= 0 ? restoredIndex : requestedTabFragmentId;
+        } else {
+            tabFragmentIdToOpen = requestedTabFragmentId;
         }
 
         swipeLayout = findViewById(R.id.activity_swipe_layout);
@@ -231,8 +241,9 @@ public class ActivityChartsActivity extends AbstractGBActivity implements Charts
             }
         });
 
-        if (tabFragmentIdToOpen > -1) {
-            viewPager.setCurrentItem(tabFragmentIdToOpen);  // open the tab as specified in the intent
+        if (tabFragmentIdToOpen > -1 && tabFragmentIdToOpen < enabledTabsList.size()) {
+            viewPager.setCurrentItem(tabFragmentIdToOpen, false);  // open or restore active tab without jumping to tab 0
+            backToOverview.setEnabled(!DefaultChartsProvider.OVERVIEW.equals(enabledTabsList.get(tabFragmentIdToOpen)));
         }
 
         viewPager.setUserInputEnabled(enabledTabsList.size() > 1 && GBApplication.getPrefs().getBoolean("charts_allow_swipe", true));
@@ -282,6 +293,12 @@ public class ActivityChartsActivity extends AbstractGBActivity implements Charts
 
         outState.putLong(STATE_END_DATE, getEndDate().getTime());
         outState.putLong(STATE_START_DATE, getStartDate().getTime());
+        if (viewPager != null && enabledTabsList != null) {
+            final int pos = viewPager.getCurrentItem();
+            if (pos >= 0 && pos < enabledTabsList.size()) {
+                outState.putString(STATE_ACTIVE_CHART, enabledTabsList.get(pos));
+            }
+        }
     }
 
     @Override
@@ -401,7 +418,7 @@ public class ActivityChartsActivity extends AbstractGBActivity implements Charts
             final String activeChart = (enabledTabsList != null && pos >= 0 && pos < enabledTabsList.size())
                     ? enabledTabsList.get(pos)
                     : null;
-            ColmiHealthRangesDialog.show(this, ColmiHealthRanges.topicFromChartName(activeChart));
+            ColmiHealthRangesDialog.show(this, ColmiHealthRanges.topicFromChartName(activeChart), getDevice());
             return true;
         } else if (itemId == R.id.charts_display_style) {
             showChartDisplayDialog();

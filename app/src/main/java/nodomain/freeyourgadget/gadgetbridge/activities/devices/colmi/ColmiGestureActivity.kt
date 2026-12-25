@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.Bundle
+import android.view.MenuItem
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -43,6 +44,13 @@ class ColmiGestureActivity : AbstractGBActivity() {
     private val eventLog = ArrayDeque<String>()
     private var testModeRunning = false
     private val dateFormat = DateFormat.getTimeInstance(DateFormat.MEDIUM)
+    private var hasPrevSample = false
+    private var prevGx = 0.0
+    private var prevGy = 0.0
+    private var prevGz = 0.0
+    private var recentPeakSignal = 0.0
+    private var recentPeakResetMs = 0L
+    private val recentRateTimestamps = ArrayDeque<Long>()
 
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -50,17 +58,42 @@ class ColmiGestureActivity : AbstractGBActivity() {
                 YawellRingConstants.ACTION_COLMI_RAW_SENSOR -> {
                     val subtype = intent.getIntExtra(YawellRingConstants.EXTRA_RAW_SUBTYPE, -1)
                     if (subtype != 0x03) return
+                    val nowMs = intent.getLongExtra(YawellRingConstants.EXTRA_RAW_TIMESTAMP, System.currentTimeMillis())
                     val x = intent.getIntExtra(YawellRingConstants.EXTRA_RAW_X, 0) / ColmiPacketDecoder.ACCEL_COUNTS_PER_G
                     val y = intent.getIntExtra(YawellRingConstants.EXTRA_RAW_Y, 0) / ColmiPacketDecoder.ACCEL_COUNTS_PER_G
                     val z = intent.getIntExtra(YawellRingConstants.EXTRA_RAW_Z, 0) / ColmiPacketDecoder.ACCEL_COUNTS_PER_G
                     val magG = sqrt(x * x + y * y + z * z)
-                    val dynG = abs(magG - 1.0)
+                    val magDelta = abs(magG - 1.0)
+                    val jerkG = if (hasPrevSample) {
+                        val dx = x - prevGx
+                        val dy = y - prevGy
+                        val dz = z - prevGz
+                        sqrt(dx * dx + dy * dy + dz * dz) * 0.75
+                    } else 0.0
+                    hasPrevSample = true
+                    prevGx = x
+                    prevGy = y
+                    prevGz = z
+                    val signalG = maxOf(magDelta, jerkG)
+                    if (nowMs - recentPeakResetMs > 2500L || signalG > recentPeakSignal) {
+                        recentPeakSignal = signalG
+                        recentPeakResetMs = nowMs
+                    }
+                    recentRateTimestamps.addLast(nowMs)
+                    while (recentRateTimestamps.isNotEmpty() && nowMs - recentRateTimestamps.first() > 2000L) {
+                        recentRateTimestamps.removeFirst()
+                    }
+                    val hz = if (recentRateTimestamps.size >= 2) {
+                        (recentRateTimestamps.size - 1) * 1000.0 / (recentRateTimestamps.last() - recentRateTimestamps.first()).coerceAtLeast(1L)
+                    } else 0.0
+                    val threshold = ColmiGesturePrefs.getSensitivity(device).dynamicGThreshold
                     liveGText.text = String.format(
                         Locale.US,
-                        "Total: %.3f g | Dynamic peak delta: %.3f g (threshold %.2f g)",
-                        magG,
-                        dynG,
-                        ColmiGesturePrefs.getSensitivity(device).dynamicGThreshold,
+                        "Rate: %.1f Hz | Now: %.2fg | Peak(2.5s): %.2fg | Thresh: %.2fg",
+                        hz,
+                        signalG,
+                        recentPeakSignal,
+                        threshold,
                     )
                 }
 
@@ -115,12 +148,12 @@ class ColmiGestureActivity : AbstractGBActivity() {
             text = "Hardware Findings (COLMI Ring 2):\n" +
                 "- Physical button (0x02): not present; ring does not emit general gesture clicks.\n" +
                 "- HID (0x1812): present unbonded; Android blocks app-level GATT access to HID reports.\n" +
-                "- 0xA1 Accelerometer stream: verified ~1.0g at rest and used for two-stage gestures.\n\n" +
+                "- 0xA1 Accelerometer stream: stock firmware streams at ~5 Hz (~200 ms/sample), so very fast sub-100 ms snaps can miss samples—use two distinct wrist twists/flicks (~0.3–1.2s apart) to Arm, then one firm twist/flick to Trigger.\n\n" +
                 "How gestures work:\n" +
-                "1) Arm: perform 2 crisp wrist/hand flicks within ~0.9s (phone buzzes once).\n" +
-                "2) Command: perform 1 flick inside the arm window (phone double-buzzes & runs mapped action).\n\n" +
+                "1) Arm: perform 2 deliberate wrist flicks/twists within ~1.3s (phone buzzes once).\n" +
+                "2) Command: perform 1 firm flick/twist inside the arm window (phone double-buzzes & runs mapped action).\n\n" +
                 "$intervalNote\n" +
-                "Battery warning: 0xA1 streaming activates optical LEDs and drains battery quickly. Keep background gestures OFF when not needed."
+                "Battery warning: 0xA1 streaming activates fast green/red optical LEDs and drains battery quickly. Stop Test Mode / keep background gestures OFF when done."
         }
         infoCard.addView(infoText)
         container.addView(infoCard)
@@ -212,8 +245,19 @@ class ColmiGestureActivity : AbstractGBActivity() {
         super.onStop()
     }
 
+    override fun onOptionsItemSelected(item: MenuItem): Boolean {
+        if (item.itemId == android.R.id.home) {
+            onBackPressedDispatcher.onBackPressed()
+            return true
+        }
+        return super.onOptionsItemSelected(item)
+    }
+
     private fun setTestMode(enable: Boolean) {
         testModeRunning = enable
+        hasPrevSample = false
+        recentPeakSignal = 0.0
+        recentRateTimestamps.clear()
         val bundle = Bundle().apply {
             putString(
                 YawellRingConstants.EXTRA_TEST_ACTION,
