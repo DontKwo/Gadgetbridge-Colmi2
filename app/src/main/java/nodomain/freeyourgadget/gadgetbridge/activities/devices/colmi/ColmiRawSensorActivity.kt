@@ -295,7 +295,7 @@ class ColmiRawSensorActivity : AbstractGBActivity() {
             putString(YawellRingConstants.EXTRA_TEST_ACTION, YawellRingConstants.TEST_ACTION_RAW_SENSOR_START)
         }
         GBApplication.deviceService(device).onTestNewFunction(args)
-        statusText.text = "Sent 0xA1 04 04 stream start command (512 counts/g)..."
+        statusText.text = "Polling 0xA1 03 single-sample accelerometer (512 counts/g, no optical LEDs)..."
     }
 
     private fun stopStream() {
@@ -304,7 +304,7 @@ class ColmiRawSensorActivity : AbstractGBActivity() {
             putString(YawellRingConstants.EXTRA_TEST_ACTION, YawellRingConstants.TEST_ACTION_RAW_SENSOR_STOP)
         }
         GBApplication.deviceService(device).onTestNewFunction(args)
-        statusText.text = "Sent 0xA1 02 stop stream command."
+        statusText.text = "Stopped 0xA1 03 accelerometer polling."
     }
 
     private fun filteredRows(): List<RecordedRow> = when (subtypeFilter) {

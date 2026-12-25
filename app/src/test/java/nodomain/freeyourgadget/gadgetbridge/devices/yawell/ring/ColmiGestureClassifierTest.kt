@@ -123,4 +123,34 @@ class ColmiGestureClassifierTest {
         val outHigh = cHigh.onSample(1250L, 0.0, 0.0, 1.60, sensitivity = ColmiGestureClassifier.Sensitivity.HIGH)
         assertEquals(ColmiGestureClassifier.State.ARMED, outHigh.state)
     }
+
+    @Test
+    fun wavePulseArmsOnFirstWaveAndTriggersOnSecondThenCoolsDown() {
+        val classifier = ColmiGestureClassifier()
+        val first = classifier.onWavePulse(1000L, armWindowMs = 4000L, cooldownMs = 3000L)
+        assertEquals(ColmiGestureClassifier.EventType.ARMED, first.event)
+        assertEquals(ColmiGestureClassifier.State.ARMED, first.state)
+
+        // Rapid duplicate bounce within settle window ignored
+        val bounce = classifier.onWavePulse(1150L, armWindowMs = 4000L, cooldownMs = 3000L)
+        assertEquals(ColmiGestureClassifier.EventType.NONE, bounce.event)
+
+        val second = classifier.onWavePulse(1600L, armWindowMs = 4000L, cooldownMs = 3000L)
+        assertEquals(ColmiGestureClassifier.EventType.TRIGGERED, second.event)
+        assertEquals(ColmiGestureClassifier.State.COOLDOWN, second.state)
+
+        // During cooldown -> ignored
+        val duringCooldown = classifier.onWavePulse(3000L, armWindowMs = 4000L, cooldownMs = 3000L)
+        assertEquals(ColmiGestureClassifier.EventType.NONE, duringCooldown.event)
+
+        // After cooldown -> fresh wave arms again
+        val afterCooldown = classifier.onWavePulse(5000L, armWindowMs = 4000L, cooldownMs = 3000L)
+        assertEquals(ColmiGestureClassifier.EventType.ARMED, afterCooldown.event)
+        assertEquals(ColmiGestureClassifier.State.ARMED, afterCooldown.state)
+
+        // If arm window expires -> next wave re-arms cleanly
+        val rearmed = classifier.onWavePulse(10500L, armWindowMs = 4000L, cooldownMs = 3000L)
+        assertEquals(ColmiGestureClassifier.EventType.ARMED, rearmed.event)
+        assertEquals(ColmiGestureClassifier.State.ARMED, rearmed.state)
+    }
 }

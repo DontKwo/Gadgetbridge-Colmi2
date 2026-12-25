@@ -128,7 +128,16 @@ public class YawellRingConstants {
     public static final String TEST_ACTION_RAW_SENSOR_STOP = "raw_sensor_stop";
     public static final String TEST_ACTION_GESTURE_TEST_START = "gesture_test_start";
     public static final String TEST_ACTION_GESTURE_TEST_STOP = "gesture_test_stop";
+    public static final String TEST_ACTION_WAVE_TEST_START = "wave_test_start";
+    public static final String TEST_ACTION_WAVE_TEST_STOP = "wave_test_stop";
     public static final String TEST_ACTION_FORCE_STOP_SENSORS = "force_stop_sensors";
+    public static final String TEST_ACTION_REBOOT_RING = "reboot_ring";
+
+    public static final byte BUTTON_SUB_ACK = 0x00;
+    public static final byte BUTTON_SUB_WAVE_DETECTED = 0x02;
+    public static final byte BUTTON_SUB_WAVE_ENABLE = 0x04;
+    public static final byte BUTTON_SUB_WAVE_WAIT = 0x05;
+    public static final byte BUTTON_SUB_WAVE_DISABLE = 0x06;
 
     public static final String ACTION_COLMI_PACKET_LOGGED = "nodomain.freeyourgadget.gadgetbridge.COLMI_PACKET_LOGGED";
     public static final String ACTION_COLMI_RAW_SENSOR = "nodomain.freeyourgadget.gadgetbridge.COLMI_RAW_SENSOR";

@@ -206,7 +206,17 @@ object ColmiPacketDecoder {
                     DecodedPacket("SetDateTime / Capability Query (0x01)", known = true, category = "V1")
                 }
             }
-            0x02 -> DecodedPacket("Button Event (0x02)", known = true, category = "V1")
+            0x02 -> {
+                val label = when {
+                    direction == "TX" && sub == 0x04 -> "Enable Wave Gesture (0x02:04)"
+                    direction == "TX" && sub == 0x05 -> "Wave Gesture Wait (0x02:05)"
+                    direction == "TX" && sub == 0x06 -> "Disable Wave Gesture (0x02:06)"
+                    direction == "RX" && sub == 0x00 -> "Wave Gesture Confirm ACK (0x02:00)"
+                    direction == "RX" && sub == 0x02 -> "Wave Gesture Detected (0x02:02)"
+                    else -> "Button / Wave Event (0x02 sub=0x${sub.toString(16)})"
+                }
+                DecodedPacket(label, known = true, category = "V1")
+            }
             0x03 -> if (direction == "RX" && value.size >= 3) {
                 DecodedPacket("Battery RX: ${value[1].toInt() and 0xFF}% charging=${value[2].toInt() == 1}", known = true, category = "V1")
             } else {
@@ -257,22 +267,31 @@ object ColmiPacketDecoder {
                 }
             }
             0xA1 -> {
-                val accel = decodeRawSensor0xA1(value)
-                if (accel != null) {
-                    DecodedPacket(
-                        String.format(
-                            Locale.US,
-                            "Raw Accel 0xA1:03 X=%d (%.3fg) Y=%d (%.3fg) Z=%d (%.3fg) |a|=%.3fg",
-                            accel.rawX, accel.gx, accel.rawY, accel.gy, accel.rawZ, accel.gz, accel.magnitudeG
-                        ),
-                        known = true,
-                        category = "RAW"
-                    )
-                } else {
+                if (direction == "TX") {
                     when (sub) {
+                        0x03 -> DecodedPacket("Raw Accel Poll Request (0xA1:03)", known = true, category = "RAW")
                         0x04 -> DecodedPacket("Raw Sensor Start Stream (0xA1:04)", known = true, category = "RAW")
                         0x02 -> DecodedPacket("Raw Sensor Stop Stream (0xA1:02)", known = true, category = "RAW")
-                        else -> DecodedPacket(String.format(Locale.US, "Raw Sensor 0xA1 subtype=0x%02X (%d B)", sub, value.size), known = true, category = "RAW")
+                        else -> DecodedPacket(String.format(Locale.US, "Raw Sensor TX 0xA1 subtype=0x%02X (%d B)", sub, value.size), known = true, category = "RAW")
+                    }
+                } else {
+                    val accel = decodeRawSensor0xA1(value)
+                    if (accel != null) {
+                        DecodedPacket(
+                            String.format(
+                                Locale.US,
+                                "Raw Accel 0xA1:03 X=%d (%.3fg) Y=%d (%.3fg) Z=%d (%.3fg) |a|=%.3fg",
+                                accel.rawX, accel.gx, accel.rawY, accel.gy, accel.rawZ, accel.gz, accel.magnitudeG
+                            ),
+                            known = true,
+                            category = "RAW"
+                        )
+                    } else {
+                        when (sub) {
+                            0x04 -> DecodedPacket("Raw Sensor Start Stream (0xA1:04)", known = true, category = "RAW")
+                            0x02 -> DecodedPacket("Raw Sensor Stop Stream (0xA1:02)", known = true, category = "RAW")
+                            else -> DecodedPacket(String.format(Locale.US, "Raw Sensor 0xA1 subtype=0x%02X (%d B)", sub, value.size), known = true, category = "RAW")
+                        }
                     }
                 }
             }

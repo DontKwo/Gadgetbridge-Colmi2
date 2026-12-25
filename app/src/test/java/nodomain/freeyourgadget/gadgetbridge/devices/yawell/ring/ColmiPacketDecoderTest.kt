@@ -111,4 +111,16 @@ class ColmiPacketDecoderTest {
         assertTrue(tsv.contains("[UNKNOWN]"))
         assertTrue(tsv.contains("7E"))
     }
+
+    @Test
+    fun decode_identifiesWaveGestureAndAccelPollPackets() {
+        val waveEn = ByteArray(16).apply { this[0] = 0x02; this[1] = 0x04 }
+        assertTrue(ColmiPacketDecoder.decode("TX", YawellRingConstants.CHARACTERISTIC_WRITE, waveEn).summary.contains("Enable Wave Gesture"))
+
+        val waveDet = ByteArray(16).apply { this[0] = 0x02; this[1] = 0x02 }
+        assertTrue(ColmiPacketDecoder.decode("RX", YawellRingConstants.CHARACTERISTIC_NOTIFY_V1, waveDet).summary.contains("Wave Gesture Detected"))
+
+        val accelPoll = ByteArray(16).apply { this[0] = 0xA1.toByte(); this[1] = 0x03 }
+        assertTrue(ColmiPacketDecoder.decode("TX", YawellRingConstants.CHARACTERISTIC_WRITE, accelPoll).summary.contains("Raw Accel Poll Request"))
+    }
 }

@@ -64,14 +64,20 @@
     <string name="colmi_health_ranges_menu">Healthy human ranges</string>
     <string name="colmi_about_you_ranges_category">Your personalized healthy chart ranges</string>
     <string name="colmi_gestures_screen_title">Gestures</string>
-    <string name="colmi_gestures_screen_summary">Two-stage accelerometer gestures (arm + command) with media &amp; intent actions</string>
+    <string name="colmi_gestures_screen_summary">Built-in wave interrupt (0x02) or 0xA1:03 accelerometer gestures with media &amp; intent actions</string>
     <string name="colmi_gestures_info_title">How gestures &amp; Interval mode interact</string>
-    <string name="colmi_gestures_info_summary">COLMI Ring 2 has no hardware button and HID 0x1812 is restricted while unbonded, so gestures classify 0xA1 accelerometer packets (Arm: 2 flicks, Command: 1 flick). Leave continuous gestures OFF for normal daily wear: 0xA1 keeps the green/red optical LEDs flashing and drains battery fast (best for short on-demand Test Mode or demos). Test Mode auto-stops after 3 min.</string>
+    <string name="colmi_gestures_info_summary">Built-in Wave mode (0x02 0x04, recommended) detects wrist shakes via the ring interrupt with zero optical LEDs. Accelerometer mode polls 0xA1 0x03 single samples without triggering continuous PPG LEDs, but keeps BLE awake while connected. Both pause automatically when Interval mode disconnects.</string>
     <string name="colmi_gestures_enabled_title">Enable continuous gestures</string>
-    <string name="colmi_gestures_enabled_summary">Stream 0xA1 accelerometer while connected (higher battery use)</string>
-    <string name="colmi_force_stop_sensors_title">Stop flashing LEDs &amp; 0xA1 sensors now</string>
-    <string name="colmi_force_stop_sensors_summary">Force-send 0xA1 02 and optical stop commands cleanly with retries</string>
-    <string name="colmi_force_stop_sensors_toast">Sent 0xA1 &amp; optical stop commands</string>
+    <string name="colmi_gestures_enabled_summary">Listen for ring gestures while connected</string>
+    <string name="colmi_gesture_mode_title">Gesture detection mode</string>
+    <string name="colmi_force_stop_sensors_title">Stop sensors &amp; flashing LEDs now</string>
+    <string name="colmi_force_stop_sensors_summary">Disables wave/0xA1/optical commands and retries cleanup</string>
+    <string name="colmi_force_stop_sensors_toast">Sent sensor &amp; LED stop commands</string>
+    <string name="colmi_reboot_ring_title">Reboot ring (clears stuck LEDs without charger)</string>
+    <string name="colmi_reboot_ring_summary">Sends 0x08 0x01 reset command (~10–30s reconnect) to clear latched firmware LED state</string>
+    <string name="colmi_reboot_ring_confirm_msg">Sends 0x08 0x01 (Reboot Ring) over BLE. The ring will disconnect for 10–30 seconds and reset its hardware LEDs and sensors without erasing your synced phone data.\n\n(If your firmware powers off instead of rebooting, briefly place it on the charger to wake it.)</string>
+    <string name="colmi_reboot_ring_confirm_btn">Reboot Ring</string>
+    <string name="colmi_reboot_ring_toast">Sent reboot command (0x08 0x01); wait ~15–30s for reconnect</string>
     <string name="colmi_gesture_sensitivity_title">Flick sensitivity</string>
     <string name="colmi_gesture_arm_window_title">Arm command window</string>
     <string name="colmi_gesture_cooldown_title">Post-trigger cooldown</string>
@@ -90,7 +96,7 @@
     <string name="colmi_packet_filter_hint">Filter hex, opcode, or decoded fields</string>
     <string name="colmi_raw_sensor_title">Live raw sensors (0xA1)</string>
     <string name="colmi_raw_sensor_summary">Stream 12-bit accelerometer counts and g magnitude with pause &amp; CSV export</string>
-    <string name="colmi_raw_battery_warning">Battery warning: continuous 0xA1 raw streaming keeps the accelerometer and BLE radio awake and drains the ring battery much faster than normal. Stop streaming when done.</string>
+    <string name="colmi_raw_battery_warning">Battery warning: continuous 0xA1 0x03 accelerometer polling keeps BLE active while the screen is open (no optical PPG LEDs). Stop polling when done.</string>
 
     <string name="colmi_alert_disclaimer_title">Post-sync health alerts (non-medical)</string>
     <string name="colmi_alert_disclaimer_summary">Notifications are checked only after a sync finishes (including interval mode) and filter out obvious sensor dropouts. This is not continuous monitoring or medical advice.</string>
@@ -209,6 +215,14 @@
         <item>temperature</item>
         <item>stress</item>
         <item>hrv</item>
+    </string-array>
+    <string-array name="colmi_gesture_mode_entries">
+        <item>Built-in wave interrupt (0x02 0x04 — low power, no LEDs)</item>
+        <item>Accelerometer poll (0xA1 0x03 — multi-axis flicks, higher BLE use)</item>
+    </string-array>
+    <string-array name="colmi_gesture_mode_values" translatable="false">
+        <item>wave_02</item>
+        <item>accel_a1</item>
     </string-array>
     <string-array name="colmi_gesture_sensitivity_entries">
         <item>Low (hard flick &gt;=1.05g, ignores arm swing)</item>

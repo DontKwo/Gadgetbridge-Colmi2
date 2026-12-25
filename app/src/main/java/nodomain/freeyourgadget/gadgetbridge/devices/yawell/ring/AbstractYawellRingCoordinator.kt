@@ -17,6 +17,7 @@
 package nodomain.freeyourgadget.gadgetbridge.devices.yawell.ring
 
 import android.content.Intent
+import androidx.appcompat.app.AlertDialog
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.activities.devices.colmi.ColmiGestureActivity
@@ -553,6 +554,15 @@ abstract class AbstractYawellRingCoordinator : AbstractBLEDeviceCoordinator() {
                 defaultValue = false,
                 connectedOnly = false,
             )
+            list(
+                key = ColmiGesturePrefs.PREF_GESTURE_MODE,
+                title = R.string.colmi_gesture_mode_title,
+                icon = R.drawable.ic_tune,
+                defaultValue = ColmiGesturePrefs.MODE_WAVE_02,
+                entriesRes = R.array.colmi_gesture_mode_entries,
+                entryValuesRes = R.array.colmi_gesture_mode_values,
+                connectedOnly = false,
+            )
             action(
                 key = "colmi_force_stop_sensors_action",
                 title = R.string.colmi_force_stop_sensors_title,
@@ -570,6 +580,32 @@ abstract class AbstractYawellRingCoordinator : AbstractBLEDeviceCoordinator() {
                     }
                 )
                 GB.toast(context, context.getString(R.string.colmi_force_stop_sensors_toast), android.widget.Toast.LENGTH_SHORT, GB.INFO)
+                true
+            }
+            action(
+                key = "colmi_reboot_ring_action",
+                title = R.string.colmi_reboot_ring_title,
+                summary = R.string.colmi_reboot_ring_summary,
+                icon = R.drawable.ic_power_settings_new,
+                connectedOnly = true,
+            ) { context, _ ->
+                AlertDialog.Builder(context)
+                    .setTitle(R.string.colmi_reboot_ring_title)
+                    .setMessage(R.string.colmi_reboot_ring_confirm_msg)
+                    .setPositiveButton(R.string.colmi_reboot_ring_confirm_btn) { _, _ ->
+                        GBApplication.getDeviceSpecificSharedPrefs(device.address)
+                            ?.edit()
+                            ?.putBoolean(ColmiGesturePrefs.PREF_GESTURES_ENABLED, false)
+                            ?.apply()
+                        GBApplication.deviceService(device).onTestNewFunction(
+                            android.os.Bundle().apply {
+                                putString(YawellRingConstants.EXTRA_TEST_ACTION, YawellRingConstants.TEST_ACTION_REBOOT_RING)
+                            }
+                        )
+                        GB.toast(context, context.getString(R.string.colmi_reboot_ring_toast), android.widget.Toast.LENGTH_LONG, GB.INFO)
+                    }
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .show()
                 true
             }
             list(

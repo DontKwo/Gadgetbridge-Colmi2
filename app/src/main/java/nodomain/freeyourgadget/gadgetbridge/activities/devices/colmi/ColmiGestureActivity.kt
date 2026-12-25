@@ -10,6 +10,8 @@ import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
+import android.widget.RadioButton
+import android.widget.RadioGroup
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
@@ -33,17 +35,22 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * Interactive Gesture capability report, Test Mode (dry-run 0xA1 classifier monitor), and action verifier.
+ * Interactive Gesture capability report, Test Mode (0x02 wave interrupt & 0xA1:03 accel poll), and action verifier.
  */
 class ColmiGestureActivity : AbstractGBActivity() {
     private lateinit var device: GBDevice
     private lateinit var stateText: TextView
     private lateinit var liveGText: TextView
+    private lateinit var instructionsText: TextView
     private lateinit var logText: TextView
     private lateinit var toggleTestBtn: MaterialButton
+    private lateinit var modeGroup: RadioGroup
+    private lateinit var waveRadio: RadioButton
+    private lateinit var accelRadio: RadioButton
 
     private val eventLog = ArrayDeque<String>()
     private var testModeRunning = false
+    private var activeTestModeIsWave = true
     private val dateFormat = DateFormat.getTimeInstance(DateFormat.MEDIUM)
     private var hasPrevSample = false
     private var prevGx = 0.0
@@ -109,7 +116,7 @@ class ColmiGestureActivity : AbstractGBActivity() {
                     if (addr != null && addr != device.address) return
                     val reason = intent.getStringExtra(YawellRingConstants.EXTRA_RAW_STOP_REASON) ?: "Stopped"
                     testModeRunning = false
-                    toggleTestBtn.text = "Start Gesture Test Mode (dry-run 0xA1)"
+                    updateToggleUi()
                     stateText.text = "State: IDLE ($reason)"
                     appendLog("${dateFormat.format(Date())}  [$reason]")
                 }
@@ -136,6 +143,8 @@ class ColmiGestureActivity : AbstractGBActivity() {
         }
         root.addView(container)
 
+        activeTestModeIsWave = ColmiGesturePrefs.isWaveMode(device)
+
         val statusCard = MaterialCardView(this).apply {
             radius = 14 * dp
             layoutParams = LinearLayout.LayoutParams(
@@ -154,15 +163,57 @@ class ColmiGestureActivity : AbstractGBActivity() {
         }
         liveGText = TextView(this).apply {
             setPadding(0, (6 * dp).toInt(), 0, 0)
-            text = "Rate: -- Hz | Now: -- g | Sensitivity: ${ColmiGesturePrefs.getSensitivity(device).name}"
+            text = idleLiveLabel()
         }
         statusInner.addView(stateText)
         statusInner.addView(liveGText)
         statusCard.addView(statusInner)
         container.addView(statusCard)
 
+        val modeCard = MaterialCardView(this).apply {
+            radius = 12 * dp
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply { bottomMargin = (10 * dp).toInt() }
+        }
+        modeGroup = RadioGroup(this).apply {
+            orientation = RadioGroup.VERTICAL
+            setPadding(pad, (8 * dp).toInt(), pad, (8 * dp).toInt())
+        }
+        waveRadio = RadioButton(this).apply {
+            id = View.generateViewId()
+            text = "Built-in wave interrupt (0x02 0x04 — zero LEDs, low power)"
+            minimumHeight = (44 * dp).toInt()
+        }
+        accelRadio = RadioButton(this).apply {
+            id = View.generateViewId()
+            text = "Accelerometer poll (0xA1 0x03 — single-sample XYZ, no optical LEDs)"
+            minimumHeight = (44 * dp).toInt()
+        }
+        modeGroup.addView(waveRadio)
+        modeGroup.addView(accelRadio)
+        modeGroup.check(if (activeTestModeIsWave) waveRadio.id else accelRadio.id)
+        modeGroup.setOnCheckedChangeListener { _, checkedId ->
+            val selectedWave = (checkedId == waveRadio.id)
+            if (selectedWave != activeTestModeIsWave) {
+                val wasRunning = testModeRunning
+                if (wasRunning) {
+                    setTestMode(false)
+                }
+                activeTestModeIsWave = selectedWave
+                liveGText.text = idleLiveLabel()
+                instructionsText.text = guideInstructionsText()
+                updateToggleUi()
+                if (wasRunning && device.isInitialized) {
+                    setTestMode(true)
+                }
+            }
+        }
+        modeCard.addView(modeGroup)
+        container.addView(modeCard)
+
         toggleTestBtn = MaterialButton(this).apply {
-            text = "Start Gesture Test Mode (dry-run 0xA1)"
             minimumHeight = (48 * dp).toInt()
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -176,6 +227,7 @@ class ColmiGestureActivity : AbstractGBActivity() {
                 setTestMode(!testModeRunning)
             }
         }
+        updateToggleUi()
         container.addView(toggleTestBtn)
 
         val fireBtn = MaterialButton(
@@ -211,11 +263,11 @@ class ColmiGestureActivity : AbstractGBActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(pad, (12 * dp).toInt(), pad, (12 * dp).toInt())
         }
-        guideBox.addView(TextView(this).apply {
-            text = "1. Arm: 2 deliberate wrist twists/flicks (~0.3-1.3s apart) -> 1 buzz\n" +
-                "2. Command: 1 firm twist/flick inside arm window -> 2 buzzes"
+        instructionsText = TextView(this).apply {
+            text = guideInstructionsText()
             textSize = 13.5f
-        })
+        }
+        guideBox.addView(instructionsText)
         val intervalNote = if (YawellRingSyncPrefs.isIntervalSyncEnabled(device)) {
             "Interval mode is ON: gestures automatically pause while disconnected between syncs."
         } else {
@@ -225,10 +277,10 @@ class ColmiGestureActivity : AbstractGBActivity() {
             visibility = View.GONE
             textSize = 12.5f
             setPadding(0, (8 * dp).toInt(), 0, 0)
-            text = "- No physical button (0x02) on ring; HID (0x1812) is restricted when unbonded.\n" +
-                "- 0xA1 streams at ~5 Hz (~200 ms/sample), so slow/deliberate twists register much more reliably than sub-100 ms snaps.\n" +
+            text = "- Wave mode (0x02 0x04 / 0x02 0x06) uses the ring's built-in motion interrupt; Test Mode stops cleanly via 0x02 0x06.\n" +
+                "- Accelerometer mode now polls single-sample 0xA1 0x03 requests instead of continuous 0xA1 0x04 0x04 optical streaming, so PPG red/green LEDs stay off.\n" +
                 "- $intervalNote\n" +
-                "- Battery warning: 0xA1 turns on fast green/red LEDs; stop Test Mode / keep background gestures OFF when done."
+                "- Test Mode auto-stops after 3 minutes when idle or immediately when leaving this screen."
         }
         val detailsToggle = TextView(this).apply {
             text = "Hardware & battery details (+)"
@@ -285,22 +337,50 @@ class ColmiGestureActivity : AbstractGBActivity() {
         hasPrevSample = false
         recentPeakSignal = 0.0
         recentRateTimestamps.clear()
+        val actionName = if (activeTestModeIsWave) {
+            if (enable) YawellRingConstants.TEST_ACTION_WAVE_TEST_START else YawellRingConstants.TEST_ACTION_WAVE_TEST_STOP
+        } else {
+            if (enable) YawellRingConstants.TEST_ACTION_GESTURE_TEST_START else YawellRingConstants.TEST_ACTION_GESTURE_TEST_STOP
+        }
         val bundle = Bundle().apply {
-            putString(
-                YawellRingConstants.EXTRA_TEST_ACTION,
-                if (enable) YawellRingConstants.TEST_ACTION_GESTURE_TEST_START else YawellRingConstants.TEST_ACTION_GESTURE_TEST_STOP,
-            )
+            putString(YawellRingConstants.EXTRA_TEST_ACTION, actionName)
         }
         GBApplication.deviceService(device).onTestNewFunction(bundle)
-        toggleTestBtn.text = if (enable) {
-            "Stop Gesture Test Mode (0xA1 OFF)"
-        } else {
-            "Start Gesture Test Mode (dry-run 0xA1)"
-        }
+        updateToggleUi()
         stateText.text = if (enable) {
-            "State: LISTENING (Dry-run: 2 flicks to Arm, 1 flick to Trigger)"
+            if (activeTestModeIsWave) {
+                "State: LISTENING (0x02:04 wave: wave once to Arm, wave again to Trigger)"
+            } else {
+                "State: LISTENING (0xA1:03 poll: 2 flicks to Arm, 1 flick to Trigger)"
+            }
         } else {
-            "State: IDLE (0xA1 stopped)"
+            "State: IDLE (stopped)"
+        }
+    }
+
+    private fun updateToggleUi() {
+        toggleTestBtn.text = if (testModeRunning) {
+            if (activeTestModeIsWave) "Stop Wave Test Mode (0x02 0x06)" else "Stop Accel Test Mode (0xA1:03 OFF)"
+        } else {
+            if (activeTestModeIsWave) "Start Wave Test Mode (dry-run 0x02 0x04)" else "Start Accel Test Mode (dry-run 0xA1 0x03)"
+        }
+    }
+
+    private fun idleLiveLabel(): String {
+        return if (activeTestModeIsWave) {
+            "Mode: Built-in Wave (0x02 0x04) | No optical LEDs"
+        } else {
+            "Mode: 0xA1 0x03 Poll | Sensitivity: ${ColmiGesturePrefs.getSensitivity(device).name}"
+        }
+    }
+
+    private fun guideInstructionsText(): String {
+        return if (activeTestModeIsWave) {
+            "1. Arm: 1 deliberate wrist shake/wave -> ring sends 0x02 0x02 (1 buzz)\n" +
+                "2. Command: 1 wave inside arm window -> triggers (2 buzzes)"
+        } else {
+            "1. Arm: 2 deliberate wrist twists/flicks (~0.3-1.3s apart) -> 1 buzz\n" +
+                "2. Command: 1 firm twist/flick inside arm window -> 2 buzzes"
         }
     }
 

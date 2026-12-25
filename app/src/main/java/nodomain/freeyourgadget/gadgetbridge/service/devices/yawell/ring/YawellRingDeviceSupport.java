@@ -124,6 +124,8 @@ public class YawellRingDeviceSupport extends AbstractBTLESingleDeviceSupport {
     private static final long RAW_STOP_RETRY_INTERVAL_MS = 300L;
     private static final long RAW_STRAY_STOP_COOLDOWN_MS = 500L;
     private static final long RAW_STOP_SILENT_CONFIRM_DELAY_MS = 1800L;
+    private static final long ACCEL_POLL_MIN_INTERVAL_MS = 60L;
+    private static final long ACCEL_POLL_FALLBACK_MS = 280L;
     private static final int RAW_STOP_RETRY_COUNT = 5;
     private static final String PREF_RAW_STREAM_DIRTY = "colmi_raw_stream_dirty";
     private final Runnable syncTimeoutRunnable = this::onSyncTimeout;
@@ -132,15 +134,21 @@ public class YawellRingDeviceSupport extends AbstractBTLESingleDeviceSupport {
     private final Runnable rawStreamWatchdogRunnable = this::onRawStreamWatchdogTimeout;
     private final Runnable rawStopRetryRunnable = this::onRawStopRetryTick;
     private final Runnable rawStopConfirmRunnable = this::onRawStopConfirmTick;
+    private final Runnable rawAccelPollRunnable = this::onRawAccelPollTick;
+    private final Runnable rawAccelPollFallbackRunnable = this::onRawAccelPollFallback;
     private int rawStopRetriesRemaining = 0;
     private boolean syncInProgress = false;
     private boolean hrvSyncStageActive = false;
     private boolean standaloneTempSync = false;
     private volatile boolean rawSensorViewerActive = false;
     private volatile boolean gestureTestModeActive = false;
+    private volatile boolean waveTestModeActive = false;
     private volatile boolean accelStreamActive = false;
+    private volatile boolean waveGestureActive = false;
+    private volatile boolean accelPollPending = false;
     private volatile long lastRawStopSentMs = 0L;
     private volatile long lastRawPacketReceivedMs = 0L;
+    private volatile long lastAccelPollSentMs = 0L;
     private final ColmiGestureClassifier gestureClassifier = new ColmiGestureClassifier();
     private final Queue<ColmiSensorSchedulePrefs.Metric> autoQueryQueue = new ArrayDeque<>();
     @Nullable
@@ -170,38 +178,44 @@ public class YawellRingDeviceSupport extends AbstractBTLESingleDeviceSupport {
         addSupportedProfile(deviceInfoProfile);
     }
 
+    private void flushPacketOnDispose(String taskName, byte[] pkt) {
+        try {
+            BluetoothGattCharacteristic writeChar = getCharacteristic(YawellRingConstants.CHARACTERISTIC_WRITE);
+            if (writeChar != null) {
+                CountDownLatch flushed = new CountDownLatch(1);
+                ColmiPacketLogger.logTX(getContext(), writeChar.getUuid(), pkt, taskName);
+                TransactionBuilder tb = createTransactionBuilder(taskName);
+                tb.write(writeChar, pkt);
+                tb.add(new FunctionAction(flushed::countDown));
+                tb.queue();
+                try {
+                    flushed.await(250, TimeUnit.MILLISECONDS);
+                } catch (InterruptedException ie) {
+                    Thread.currentThread().interrupt();
+                }
+            } else {
+                sendWrite(taskName, pkt);
+            }
+        } catch (Exception e) {
+            LOG.debug("Failed to send {}", taskName, e);
+        }
+    }
+
     @Override
     public void dispose() {
         synchronized (ConnectionMonitor) {
-            if (accelStreamActive || rawSensorViewerActive || gestureTestModeActive) {
-                setRawStreamDirty(true);
+            if (isRawStreamDirty() && isConnected()) {
+                flushPacketOnDispose("rawSensorStopOnDispose", buildPacket(new byte[]{YawellRingConstants.CMD_RAW_SENSOR, 0x02}));
             }
-            if ((accelStreamActive || rawSensorViewerActive || gestureTestModeActive || isRawStreamDirty()) && isConnected()) {
-                try {
-                    byte[] stopPkt = buildPacket(new byte[]{YawellRingConstants.CMD_RAW_SENSOR, 0x02});
-                    BluetoothGattCharacteristic writeChar = getCharacteristic(YawellRingConstants.CHARACTERISTIC_WRITE);
-                    if (writeChar != null) {
-                        CountDownLatch flushed = new CountDownLatch(1);
-                        ColmiPacketLogger.logTX(getContext(), writeChar.getUuid(), stopPkt, "rawSensorStopOnDispose");
-                        TransactionBuilder tb = createTransactionBuilder("rawSensorStopOnDispose");
-                        tb.write(writeChar, stopPkt);
-                        tb.add(new FunctionAction(flushed::countDown));
-                        tb.queue();
-                        try {
-                            flushed.await(250, TimeUnit.MILLISECONDS);
-                        } catch (InterruptedException ie) {
-                            Thread.currentThread().interrupt();
-                        }
-                    } else {
-                        sendWrite("rawSensorStopOnDispose", stopPkt);
-                    }
-                } catch (Exception e) {
-                    LOG.debug("Failed to send rawSensorStopOnDispose", e);
-                }
+            if (waveGestureActive && isConnected()) {
+                flushPacketOnDispose("waveGestureDisableOnDispose", buildPacket(new byte[]{YawellRingConstants.CMD_BUTTON, YawellRingConstants.BUTTON_SUB_WAVE_DISABLE}));
             }
             rawSensorViewerActive = false;
             gestureTestModeActive = false;
+            waveTestModeActive = false;
             accelStreamActive = false;
+            waveGestureActive = false;
+            accelPollPending = false;
             rawStopRetriesRemaining = 0;
             gestureClassifier.reset();
             autoQueryQueue.clear();
@@ -277,9 +291,9 @@ public class YawellRingDeviceSupport extends AbstractBTLESingleDeviceSupport {
             disconnect();
             return;
         }
-        // Stop any leftover 0xA1 raw/optical stream first on connect before queuing sync traffic.
-        if (!wantRawSensorStream()) {
-            sendRawSensorStop("rawSensorStopOnConnect", isRawStreamDirty() || accelStreamActive);
+        // Stop any leftover legacy 0xA1:04 raw stream on connect before queuing sync traffic.
+        if (isRawStreamDirty()) {
+            sendRawSensorStop("rawSensorStopOnConnect", true);
         }
         setPhoneName();
         setDateTime();
@@ -364,8 +378,8 @@ public class YawellRingDeviceSupport extends AbstractBTLESingleDeviceSupport {
                     );
                     break;
                 case YawellRingConstants.CMD_BUTTON:
-                    LOG.info("Received button packet: {}", StringUtils.bytesToHex(value));
-                    handleButtonEvent();
+                    LOG.info("Received button/wave packet: {}", StringUtils.bytesToHex(value));
+                    handleButtonOrWavePacket(value);
                     break;
                 case YawellRingConstants.CMD_BATTERY:
                     int levelResponse = value[1];
@@ -572,10 +586,14 @@ public class YawellRingDeviceSupport extends AbstractBTLESingleDeviceSupport {
                 case YawellRingConstants.CMD_RAW_SENSOR: {
                     long sampleNow = System.currentTimeMillis();
                     lastRawPacketReceivedMs = sampleNow;
-                    if (!wantRawSensorStream()) {
+                    accelPollPending = false;
+                    backgroundTasksHandler.removeCallbacks(rawAccelPollFallbackRunnable);
+                    if (!wantAccelPoll()) {
                         accelStreamActive = false;
-                        setRawStreamDirty(true);
-                        if (sampleNow - lastRawStopSentMs > RAW_STRAY_STOP_COOLDOWN_MS && isConnected()) {
+                        // Ignore a single trailing 0xA1 0x03 response shortly after our own poll.
+                        boolean likelyUnsolicitedStream = isRawStreamDirty()
+                                || (sampleNow - lastAccelPollSentMs > 1500L);
+                        if (likelyUnsolicitedStream && sampleNow - lastRawStopSentMs > RAW_STRAY_STOP_COOLDOWN_MS && isConnected()) {
                             sendRawSensorStop("rawSensorStrayStop", true);
                         }
                         break;
@@ -589,7 +607,8 @@ public class YawellRingDeviceSupport extends AbstractBTLESingleDeviceSupport {
                         rawIntent.putExtra(YawellRingConstants.EXTRA_RAW_X, accel.getRawX());
                         rawIntent.putExtra(YawellRingConstants.EXTRA_RAW_Y, accel.getRawY());
                         rawIntent.putExtra(YawellRingConstants.EXTRA_RAW_Z, accel.getRawZ());
-                        if (gestureTestModeActive || ColmiGesturePrefs.isEnabled(getDevice())) {
+                        if ((gestureTestModeActive && !waveTestModeActive)
+                                || (ColmiGesturePrefs.isEnabled(getDevice()) && !ColmiGesturePrefs.isWaveMode(getDevice()))) {
                             ColmiGestureClassifier.Output gestureOut = gestureClassifier.onSample(
                                     sampleNow,
                                     accel.getGx(),
@@ -609,6 +628,7 @@ public class YawellRingDeviceSupport extends AbstractBTLESingleDeviceSupport {
                         }
                     }
                     LocalBroadcastManager.getInstance(getContext()).sendBroadcast(rawIntent);
+                    scheduleNextAccelPoll(ACCEL_POLL_MIN_INTERVAL_MS);
                     break;
                 }
                 default:
@@ -877,17 +897,11 @@ public class YawellRingDeviceSupport extends AbstractBTLESingleDeviceSupport {
                 enqueueDueAutoQueriesIfIdle();
                 break;
             case ColmiGesturePrefs.PREF_GESTURES_ENABLED:
+            case ColmiGesturePrefs.PREF_GESTURE_MODE:
                 // Post to main looper so AndroidX OnPreferenceChangeListener finishes persisting the
-                // new boolean into SharedPreferences before syncRawSensorStreamState() reads it.
+                // new preference into SharedPreferences before syncRawSensorStreamState() reads it.
                 gestureClassifier.reset();
-                backgroundTasksHandler.post(() -> {
-                    if (!wantRawSensorStream()) {
-                        accelStreamActive = false;
-                        sendRawSensorStop("gestureSettingOff", true);
-                    } else {
-                        syncRawSensorStreamState();
-                    }
-                });
+                backgroundTasksHandler.post(this::syncRawSensorStreamState);
                 break;
             case DeviceSettingsPreferenceConst.PREF_DISPLAY_ENABLED:
             case DeviceSettingsPreferenceConst.PREF_WEARLOCATION:
@@ -1040,6 +1054,31 @@ public class YawellRingDeviceSupport extends AbstractBTLESingleDeviceSupport {
 
         String caller = callSpec.getName() != null ? callSpec.getName() : callSpec.getNumber();
         sendPushMessage(type, "pushCallState", caller);
+    }
+
+    private void handleButtonOrWavePacket(byte[] value) {
+        int sub = value.length >= 2 ? (value[1] & 0xFF) : -1;
+        if (sub == (YawellRingConstants.BUTTON_SUB_ACK & 0xFF)) {
+            LOG.info("Wave gesture setting ACK (0x02 0x00)");
+            return;
+        }
+        if (sub == (YawellRingConstants.BUTTON_SUB_WAVE_DETECTED & 0xFF) && wantWaveGesture()) {
+            long now = System.currentTimeMillis();
+            ColmiGestureClassifier.Output gestureOut = gestureClassifier.onWavePulse(
+                    now,
+                    ColmiGesturePrefs.getArmWindowMs(getDevice()),
+                    ColmiGesturePrefs.getCooldownMs(getDevice())
+            );
+            ColmiGestureDispatcher.onClassifierOutput(
+                    getContext(),
+                    getDevice(),
+                    gestureOut,
+                    waveTestModeActive,
+                    now
+            );
+            return;
+        }
+        handleButtonEvent();
     }
 
     private void handleButtonEvent() {
@@ -1272,6 +1311,7 @@ public class YawellRingDeviceSupport extends AbstractBTLESingleDeviceSupport {
                 break;
             }
             case YawellRingConstants.TEST_ACTION_GESTURE_TEST_START: {
+                waveTestModeActive = false;
                 gestureTestModeActive = true;
                 gestureClassifier.reset();
                 armRawStreamWatchdog();
@@ -1282,16 +1322,30 @@ public class YawellRingDeviceSupport extends AbstractBTLESingleDeviceSupport {
                 gestureTestModeActive = false;
                 gestureClassifier.reset();
                 disarmRawStreamWatchdogIfUnneeded();
-                if (!wantRawSensorStream()) {
-                    accelStreamActive = false;
-                    sendRawSensorStop("gestureTestStop", true);
-                } else {
-                    syncRawSensorStreamState();
-                }
+                syncRawSensorStreamState();
+                break;
+            }
+            case YawellRingConstants.TEST_ACTION_WAVE_TEST_START: {
+                gestureTestModeActive = false;
+                waveTestModeActive = true;
+                gestureClassifier.reset();
+                armRawStreamWatchdog();
+                syncRawSensorStreamState();
+                break;
+            }
+            case YawellRingConstants.TEST_ACTION_WAVE_TEST_STOP: {
+                waveTestModeActive = false;
+                gestureClassifier.reset();
+                disarmRawStreamWatchdogIfUnneeded();
+                syncRawSensorStreamState();
                 break;
             }
             case YawellRingConstants.TEST_ACTION_FORCE_STOP_SENSORS: {
                 forceStopAllSensors();
+                break;
+            }
+            case YawellRingConstants.TEST_ACTION_REBOOT_RING: {
+                rebootRingToResetSensors();
                 break;
             }
             default:
@@ -1623,7 +1677,7 @@ public class YawellRingDeviceSupport extends AbstractBTLESingleDeviceSupport {
         }
         enqueueDueAutoQueriesIfIdle();
         scheduleNextAutoQueryTick();
-        if (!wantRawSensorStream() && (isRawStreamDirty() || accelStreamActive)) {
+        if (!wantAccelPoll() && isRawStreamDirty()) {
             sendRawSensorStop("rawSensorStopSafety", true);
         }
         syncRawSensorStreamState();
@@ -1642,7 +1696,7 @@ public class YawellRingDeviceSupport extends AbstractBTLESingleDeviceSupport {
     }
 
     private void onRawStopConfirmTick() {
-        if (wantRawSensorStream()) {
+        if (wantAccelPoll()) {
             return;
         }
         long sinceLastRx = System.currentTimeMillis() - lastRawPacketReceivedMs;
@@ -1662,11 +1716,18 @@ public class YawellRingDeviceSupport extends AbstractBTLESingleDeviceSupport {
         }
         rawSensorViewerActive = false;
         gestureTestModeActive = false;
+        waveTestModeActive = false;
         accelStreamActive = false;
+        waveGestureActive = false;
+        accelPollPending = false;
         gestureClassifier.reset();
+        backgroundTasksHandler.removeCallbacks(rawAccelPollRunnable);
+        backgroundTasksHandler.removeCallbacks(rawAccelPollFallbackRunnable);
         disarmRawStreamWatchdogIfUnneeded();
-        sendRawSensorStop("forceStopAllSensors", true);
         if (isConnected()) {
+            sendWrite("forceStopWaveGesture", buildPacket(new byte[]{YawellRingConstants.CMD_BUTTON, YawellRingConstants.BUTTON_SUB_WAVE_DISABLE}));
+            liveActivityContext.setRealtimeHrm(false);
+            sendWrite("forceStopRealtimeHRM", buildPacket(new byte[]{YawellRingConstants.CMD_REALTIME_HEART_RATE, 0x02}));
             int[] stopTypes = new int[]{
                     YawellRingConstants.MEASURE_TYPE_HEART_RATE,
                     YawellRingConstants.MEASURE_TYPE_SPO2,
@@ -1678,14 +1739,37 @@ public class YawellRingDeviceSupport extends AbstractBTLESingleDeviceSupport {
                 sendWrite("forceStopMeasure_" + type, pkt);
             }
         }
+        sendRawSensorStop("forceStopAllSensors", true);
         Intent stopped = new Intent(YawellRingConstants.ACTION_COLMI_RAW_STREAM_STOPPED);
         stopped.putExtra(YawellRingConstants.EXTRA_DEVICE_ADDRESS, getDevice().getAddress());
         stopped.putExtra(YawellRingConstants.EXTRA_RAW_STOP_REASON, "Stopped manually");
         LocalBroadcastManager.getInstance(getContext()).sendBroadcast(stopped);
     }
 
+    private void rebootRingToResetSensors() {
+        forceStopAllSensors();
+        setRawStreamDirty(false);
+        if (isConnected()) {
+            LOG.info("Sending 0x08 0x01 reboot command to reset ring LEDs and sensor hardware");
+            onPowerOff();
+        } else {
+            LOG.warn("Reboot ring requested while disconnected");
+        }
+    }
+
+    private boolean wantAccelPoll() {
+        return rawSensorViewerActive
+                || (gestureTestModeActive && !waveTestModeActive)
+                || (ColmiGesturePrefs.isEnabled(getDevice()) && !ColmiGesturePrefs.isWaveMode(getDevice()));
+    }
+
+    private boolean wantWaveGesture() {
+        return waveTestModeActive
+                || (ColmiGesturePrefs.isEnabled(getDevice()) && ColmiGesturePrefs.isWaveMode(getDevice()));
+    }
+
     private boolean wantRawSensorStream() {
-        return rawSensorViewerActive || gestureTestModeActive || ColmiGesturePrefs.isEnabled(getDevice());
+        return wantAccelPoll() || wantWaveGesture();
     }
 
     private void armRawStreamWatchdog() {
@@ -1694,25 +1778,21 @@ public class YawellRingDeviceSupport extends AbstractBTLESingleDeviceSupport {
     }
 
     private void disarmRawStreamWatchdogIfUnneeded() {
-        if (!rawSensorViewerActive && !gestureTestModeActive) {
+        if (!rawSensorViewerActive && !gestureTestModeActive && !waveTestModeActive) {
             backgroundTasksHandler.removeCallbacks(rawStreamWatchdogRunnable);
         }
     }
 
     private void onRawStreamWatchdogTimeout() {
-        if (!rawSensorViewerActive && !gestureTestModeActive) {
+        if (!rawSensorViewerActive && !gestureTestModeActive && !waveTestModeActive) {
             return;
         }
-        LOG.info("Auto-stopping 0xA1 raw sensor session after safety timeout");
+        LOG.info("Auto-stopping gesture/raw test session after safety timeout");
         rawSensorViewerActive = false;
         gestureTestModeActive = false;
+        waveTestModeActive = false;
         gestureClassifier.reset();
-        if (!wantRawSensorStream()) {
-            accelStreamActive = false;
-            sendRawSensorStop("rawSensorWatchdogStop", true);
-        } else {
-            syncRawSensorStreamState();
-        }
+        syncRawSensorStreamState();
         Intent stopped = new Intent(YawellRingConstants.ACTION_COLMI_RAW_STREAM_STOPPED);
         stopped.putExtra(YawellRingConstants.EXTRA_DEVICE_ADDRESS, getDevice().getAddress());
         stopped.putExtra(YawellRingConstants.EXTRA_RAW_STOP_REASON, "Auto-stopped after 3m safety limit");
@@ -1720,7 +1800,7 @@ public class YawellRingDeviceSupport extends AbstractBTLESingleDeviceSupport {
     }
 
     private void onRawStopRetryTick() {
-        if (wantRawSensorStream() || !isConnected() || rawStopRetriesRemaining <= 0) {
+        if (wantAccelPoll() || !isConnected() || rawStopRetriesRemaining <= 0) {
             rawStopRetriesRemaining = 0;
             return;
         }
@@ -1758,25 +1838,81 @@ public class YawellRingDeviceSupport extends AbstractBTLESingleDeviceSupport {
         backgroundTasksHandler.postDelayed(rawStopConfirmRunnable, RAW_STOP_SILENT_CONFIRM_DELAY_MS);
     }
 
+    private void scheduleNextAccelPoll(long delayMs) {
+        backgroundTasksHandler.removeCallbacks(rawAccelPollRunnable);
+        if (wantAccelPoll() && isInitialized()) {
+            backgroundTasksHandler.postDelayed(rawAccelPollRunnable, delayMs);
+        }
+    }
+
+    private void onRawAccelPollTick() {
+        if (!wantAccelPoll() || !isInitialized()) {
+            accelStreamActive = false;
+            accelPollPending = false;
+            return;
+        }
+        if (syncInProgress || standaloneTempSync || autoQueryActiveMetric != null) {
+            scheduleNextAccelPoll(500L);
+            return;
+        }
+        if (accelPollPending) {
+            scheduleNextAccelPoll(ACCEL_POLL_MIN_INTERVAL_MS);
+            return;
+        }
+        accelPollPending = true;
+        lastAccelPollSentMs = System.currentTimeMillis();
+        byte[] pollPkt = buildPacket(new byte[]{YawellRingConstants.CMD_RAW_SENSOR, 0x03});
+        sendWrite("rawAccelPoll", pollPkt);
+        backgroundTasksHandler.removeCallbacks(rawAccelPollFallbackRunnable);
+        backgroundTasksHandler.postDelayed(rawAccelPollFallbackRunnable, ACCEL_POLL_FALLBACK_MS);
+    }
+
+    private void onRawAccelPollFallback() {
+        accelPollPending = false;
+        if (wantAccelPoll() && isInitialized()) {
+            onRawAccelPollTick();
+        }
+    }
+
     private void syncRawSensorStreamState() {
-        boolean wantStream = wantRawSensorStream() && isInitialized();
-        if (wantStream && !accelStreamActive) {
+        boolean wantPoll = wantAccelPoll() && isInitialized();
+        if (wantPoll && !accelStreamActive) {
             backgroundTasksHandler.removeCallbacks(rawStopRetryRunnable);
             backgroundTasksHandler.removeCallbacks(rawStopConfirmRunnable);
             rawStopRetriesRemaining = 0;
             accelStreamActive = true;
-            setRawStreamDirty(true);
-            byte[] pkt = buildPacket(new byte[]{YawellRingConstants.CMD_RAW_SENSOR, 0x04, 0x04});
-            LOG.info("Starting 0xA1 raw sensor stream: {}", StringUtils.bytesToHex(pkt));
-            sendWrite("rawSensorStart", pkt);
-        } else if (!wantStream && (accelStreamActive || isRawStreamDirty())) {
+            accelPollPending = false;
+            setRawStreamDirty(false);
+            LOG.info("Starting single-sample 0xA1 0x03 accelerometer polling (no optical LEDs)");
+            scheduleNextAccelPoll(0L);
+        } else if (!wantPoll && (accelStreamActive || isRawStreamDirty())) {
             accelStreamActive = false;
-            sendRawSensorStop("rawSensorStop", true);
+            accelPollPending = false;
+            backgroundTasksHandler.removeCallbacks(rawAccelPollRunnable);
+            backgroundTasksHandler.removeCallbacks(rawAccelPollFallbackRunnable);
+            if (isRawStreamDirty()) {
+                sendRawSensorStop("rawSensorStop", true);
+            }
+        }
+
+        boolean wantWave = wantWaveGesture() && isInitialized();
+        if (wantWave && !waveGestureActive) {
+            waveGestureActive = true;
+            byte[] enableWave = buildPacket(new byte[]{YawellRingConstants.CMD_BUTTON, YawellRingConstants.BUTTON_SUB_WAVE_ENABLE});
+            LOG.info("Enabling built-in 0x02 0x04 wave gesture: {}", StringUtils.bytesToHex(enableWave));
+            sendWrite("waveGestureEnable", enableWave);
+        } else if (!wantWave && waveGestureActive) {
+            waveGestureActive = false;
+            if (isConnected()) {
+                byte[] disableWave = buildPacket(new byte[]{YawellRingConstants.CMD_BUTTON, YawellRingConstants.BUTTON_SUB_WAVE_DISABLE});
+                LOG.info("Disabling built-in 0x02 0x06 wave gesture: {}", StringUtils.bytesToHex(disableWave));
+                sendWrite("waveGestureDisable", disableWave);
+            }
         }
     }
 
     private void enqueueDueAutoQueriesIfIdle() {
-        if (!isInitialized() || syncInProgress || standaloneTempSync || accelStreamActive
+        if (!isInitialized() || syncInProgress || standaloneTempSync
                 || autoQueryActiveMetric != null || getDevice().isBusy()) {
             return;
         }
@@ -1791,7 +1927,7 @@ public class YawellRingDeviceSupport extends AbstractBTLESingleDeviceSupport {
 
     private void runNextAutoQuery() {
         backgroundTasksHandler.removeCallbacks(autoQueryTimeoutRunnable);
-        if (!isInitialized() || syncInProgress || accelStreamActive) {
+        if (!isInitialized() || syncInProgress) {
             autoQueryQueue.clear();
             autoQueryActiveMetric = null;
             return;

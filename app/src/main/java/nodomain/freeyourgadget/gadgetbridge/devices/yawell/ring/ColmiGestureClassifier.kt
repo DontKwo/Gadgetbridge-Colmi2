@@ -89,6 +89,62 @@ class ColmiGestureClassifier {
         val isPeak = dynamicG >= sensitivity.dynamicGThreshold &&
             (lastPeakMs == 0L || timestampMs - lastPeakMs >= PEAK_DEBOUNCE_MS)
 
+        val stateTransition = advanceStateForWindow(timestampMs, isPeak, armWindowMs)
+        if (stateTransition != null) {
+            return Output(stateTransition, state, dynamicG, totalG)
+        }
+
+        if (!isPeak) {
+            return Output(EventType.NONE, state, dynamicG, totalG)
+        }
+
+        lastPeakMs = timestampMs
+        val event = processConfirmedPeak(
+            timestampMs = timestampMs,
+            requirePairToArm = true,
+            cooldownMs = cooldownMs,
+        )
+        return Output(event, state, dynamicG, totalG)
+    }
+
+    /**
+     * Handles a hardware-detected wave notification (0x02 0x02): one deliberate wave arms the
+     * command window and a second wave within [armWindowMs] triggers the mapped action.
+     */
+    fun onWavePulse(
+        timestampMs: Long,
+        armWindowMs: Long = DEFAULT_ARM_WINDOW_MS,
+        cooldownMs: Long = DEFAULT_COOLDOWN_MS,
+    ): Output {
+        val expiredEvent = advanceStateForWindow(timestampMs, isPeak = true, armWindowMs = armWindowMs)
+        if (expiredEvent == EventType.DISARMED_TIMEOUT) {
+            // Re-arm immediately on the fresh wave that arrived after expiration.
+            armedAtMs = timestampMs
+            state = State.ARMED
+            lastPeakMs = timestampMs
+            return Output(EventType.ARMED, state, 1.0, 1.0)
+        }
+        if (state == State.COOLDOWN) {
+            lastPeakMs = timestampMs
+            return Output(EventType.NONE, state, 1.0, 1.0)
+        }
+        if (lastPeakMs != 0L && timestampMs - lastPeakMs < ARM_SETTLE_MS) {
+            return Output(EventType.NONE, state, 1.0, 1.0)
+        }
+        lastPeakMs = timestampMs
+        val event = processConfirmedPeak(
+            timestampMs = timestampMs,
+            requirePairToArm = false,
+            cooldownMs = cooldownMs,
+        )
+        return Output(event, state, 1.0, 1.0)
+    }
+
+    private fun advanceStateForWindow(
+        timestampMs: Long,
+        isPeak: Boolean,
+        armWindowMs: Long,
+    ): EventType? {
         if (state == State.COOLDOWN) {
             if (timestampMs >= cooldownUntilMs) {
                 state = State.IDLE
@@ -97,7 +153,7 @@ class ColmiGestureClassifier {
                 if (isPeak) {
                     lastPeakMs = timestampMs
                 }
-                return Output(EventType.NONE, state, dynamicG, totalG)
+                return EventType.NONE
             }
         }
 
@@ -108,42 +164,48 @@ class ColmiGestureClassifier {
                 lastPeakMs = timestampMs
                 firstArmPeakMs = timestampMs
             }
-            return Output(EventType.DISARMED_TIMEOUT, state, dynamicG, totalG)
+            return EventType.DISARMED_TIMEOUT
         }
+        return null
+    }
 
-        if (!isPeak) {
-            return Output(EventType.NONE, state, dynamicG, totalG)
-        }
-
-        lastPeakMs = timestampMs
-
+    private fun processConfirmedPeak(
+        timestampMs: Long,
+        requirePairToArm: Boolean,
+        cooldownMs: Long,
+    ): EventType {
         return when (state) {
             State.IDLE -> {
-                if (firstArmPeakMs == 0L || timestampMs - firstArmPeakMs > ARM_PAIR_MAX_GAP_MS) {
+                if (!requirePairToArm) {
+                    firstArmPeakMs = 0L
+                    armedAtMs = timestampMs
+                    state = State.ARMED
+                    EventType.ARMED
+                } else if (firstArmPeakMs == 0L || timestampMs - firstArmPeakMs > ARM_PAIR_MAX_GAP_MS) {
                     firstArmPeakMs = timestampMs
-                    Output(EventType.NONE, state, dynamicG, totalG)
+                    EventType.NONE
                 } else if (timestampMs - firstArmPeakMs >= ARM_PAIR_MIN_GAP_MS) {
                     firstArmPeakMs = 0L
                     armedAtMs = timestampMs
                     state = State.ARMED
-                    Output(EventType.ARMED, state, dynamicG, totalG)
+                    EventType.ARMED
                 } else {
-                    Output(EventType.NONE, state, dynamicG, totalG)
+                    EventType.NONE
                 }
             }
 
             State.ARMED -> {
                 if (timestampMs - armedAtMs < ARM_SETTLE_MS) {
-                    Output(EventType.NONE, state, dynamicG, totalG)
+                    EventType.NONE
                 } else {
                     state = State.COOLDOWN
                     cooldownUntilMs = timestampMs + cooldownMs.coerceAtLeast(500L)
                     firstArmPeakMs = 0L
-                    Output(EventType.TRIGGERED, state, dynamicG, totalG)
+                    EventType.TRIGGERED
                 }
             }
 
-            State.COOLDOWN -> Output(EventType.NONE, state, dynamicG, totalG)
+            State.COOLDOWN -> EventType.NONE
         }
     }
 

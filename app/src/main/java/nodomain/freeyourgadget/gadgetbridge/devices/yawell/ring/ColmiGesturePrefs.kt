@@ -9,6 +9,7 @@ import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
  */
 object ColmiGesturePrefs {
     const val PREF_GESTURES_ENABLED = "colmi_gestures_enabled"
+    const val PREF_GESTURE_MODE = "colmi_gesture_mode"
     const val PREF_GESTURE_SENSITIVITY = "colmi_gesture_sensitivity"
     const val PREF_GESTURE_ARM_WINDOW_SEC = "colmi_gesture_arm_window_sec"
     const val PREF_GESTURE_COOLDOWN_SEC = "colmi_gesture_cooldown_sec"
@@ -17,6 +18,9 @@ object ColmiGesturePrefs {
     const val PREF_GESTURE_INTENT_ACTION = "colmi_gesture_intent_action"
     const val PREF_GESTURE_INTENT_EXTRA_KEY = "colmi_gesture_intent_extra_key"
     const val PREF_GESTURE_INTENT_EXTRA_VALUE = "colmi_gesture_intent_extra_value"
+
+    const val MODE_WAVE_02 = "wave_02"
+    const val MODE_ACCEL_A1 = "accel_a1"
 
     const val ACTION_NONE = "none"
     const val ACTION_MEDIA_PLAY_PAUSE = "media_play_pause"
@@ -36,6 +40,17 @@ object ColmiGesturePrefs {
     @JvmStatic
     fun isEnabled(device: GBDevice?): Boolean {
         return prefs(device)?.getBoolean(PREF_GESTURES_ENABLED, false) ?: false
+    }
+
+    @JvmStatic
+    fun getGestureMode(device: GBDevice?): String {
+        val raw = prefs(device)?.getString(PREF_GESTURE_MODE, MODE_WAVE_02)
+        return if (raw == MODE_ACCEL_A1) MODE_ACCEL_A1 else MODE_WAVE_02
+    }
+
+    @JvmStatic
+    fun isWaveMode(device: GBDevice?): Boolean {
+        return getGestureMode(device) == MODE_WAVE_02
     }
 
     @JvmStatic
