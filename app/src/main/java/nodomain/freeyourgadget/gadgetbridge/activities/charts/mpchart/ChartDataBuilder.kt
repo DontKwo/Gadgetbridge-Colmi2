@@ -243,27 +243,28 @@ internal object ChartDataBuilder {
         val entries = points.map { Entry(x = (it.x - xOrigin).toFloat(), y = it.y.toFloat(), data = it.x.toFloat()) }
         return LineDataSet(entries, series.label).apply {
             color = if (style.showLine) style.color else Color.TRANSPARENT
-            lineWidth = LINE_WIDTH_DP
+            lineWidth = if (style.showLine) LINE_WIDTH_DP else 0f
             // If the line is a single point, draw it
             isDrawCirclesEnabled = style.showPoints || (style.showLine && points.size == 1)
             circleColor = style.color
-            circleRadius = POINT_RADIUS_DP
+            circleRadius = if (!style.showLine && style.showPoints) POINT_RADIUS_DP * 1.4f else POINT_RADIUS_DP
             isDrawCircleHoleEnabled = false
             mode = when (style.curve) {
                 LineCurve.STRAIGHT -> LineDataSet.Mode.LINEAR
                 LineCurve.FLAT_AT_POINTS -> LineDataSet.Mode.HORIZONTAL_BEZIER
                 LineCurve.SMOOTH -> LineDataSet.Mode.CUBIC_BEZIER
             }
-            isDrawFilledEnabled = style.filled
+            val drawFill = style.showLine && style.filled
+            isDrawFilledEnabled = drawFill
             val fillBase = style.fillBase
-            if (style.filled && fillBase != null) {
+            if (drawFill && fillBase != null) {
                 fillColor = style.color
                 fillAlpha = BAND_FILL_ALPHA
                 fillFormatter = IFillFormatter { _, _ -> fillBase.toFloat() }
-            } else if (style.filled && style.solidFill) {
+            } else if (drawFill && style.solidFill) {
                 fillColor = style.color
                 fillAlpha = SOLID_FILL_ALPHA
-            } else if (style.filled) {
+            } else if (drawFill) {
                 fillDrawable = GradientDrawable(
                     GradientDrawable.Orientation.TOP_BOTTOM,
                     intArrayOf(ColorUtils.setAlphaComponent(style.color, (AREA_FILL_ALPHA * 255).toInt()), 0),

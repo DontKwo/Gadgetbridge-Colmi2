@@ -410,6 +410,7 @@ abstract class AbstractYawellRingCoordinator : AbstractBLEDeviceCoordinator() {
                 max = 410,
                 defaultValue = 375,
                 scale = 0.1,
+                showValue = false,
                 valueFormat = R.string.colmi_temp_c_format,
                 dependency = ColmiHealthAlertPrefs.PREF_ALERTS_ENABLED,
                 connectedOnly = false,
@@ -422,6 +423,7 @@ abstract class AbstractYawellRingCoordinator : AbstractBLEDeviceCoordinator() {
                 max = 350,
                 defaultValue = 300,
                 scale = 0.1,
+                showValue = false,
                 valueFormat = R.string.colmi_temp_c_format,
                 dependency = ColmiHealthAlertPrefs.PREF_ALERTS_ENABLED,
                 connectedOnly = false,
@@ -475,6 +477,7 @@ abstract class AbstractYawellRingCoordinator : AbstractBLEDeviceCoordinator() {
                 max = 30,
                 defaultValue = 15,
                 scale = 0.1,
+                showValue = false,
                 valueFormat = R.string.colmi_temp_delta_format,
                 dependency = ColmiHealthAlertPrefs.PREF_ALERT_BASELINE_ENABLED,
                 connectedOnly = false,
@@ -790,7 +793,7 @@ abstract class AbstractYawellRingCoordinator : AbstractBLEDeviceCoordinator() {
     }
 
     override fun getCardItems(device: GBDevice): MutableList<DeviceCardItem> {
-        // Remove the legacy HR-only heart button since "Measure now" already covers HR, SpO2, Stress, and HRV.
+        // Omit the standalone HR-only card item since "Measure now" already covers HR, SpO2, Stress, and HRV.
         val items = super.getCardItems(device).filterNot { it is HeartRateCardItem }.toMutableList()
         items.add(
             ActionCardItem(

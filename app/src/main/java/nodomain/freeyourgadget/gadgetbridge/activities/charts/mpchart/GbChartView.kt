@@ -2,6 +2,7 @@ package nodomain.freeyourgadget.gadgetbridge.activities.charts.mpchart
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.ContextWrapper
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -28,6 +29,8 @@ import com.github.mikephil.charting.components.YAxis.AxisDependency
 import com.github.mikephil.charting.formatter.IAxisValueFormatter
 import com.github.mikephil.charting.utils.Utils
 import nodomain.freeyourgadget.gadgetbridge.R
+import nodomain.freeyourgadget.gadgetbridge.activities.charts.ChartsHost
+import nodomain.freeyourgadget.gadgetbridge.activities.charts.ColmiChartOverlay
 import nodomain.freeyourgadget.gadgetbridge.activities.charts.ColmiChartPrefs
 import nodomain.freeyourgadget.gadgetbridge.activities.charts.spec.AxisSide
 import nodomain.freeyourgadget.gadgetbridge.activities.charts.spec.AxisSpec
@@ -89,7 +92,7 @@ class GbChartView @JvmOverloads constructor(
             if (!viewPortHandler.isFullyZoomedOut) {
                 fitScreen()
             } else {
-                zoom(2.2f, 1f, e.x, e.y)
+                zoom(2.5f, 1f, e.x, e.y)
             }
             lastAutoZoomMinX = Double.NaN
             lastAutoZoomMaxX = Double.NaN
@@ -115,6 +118,8 @@ class GbChartView @JvmOverloads constructor(
     private var targets = DoubleArray(0)
     private var lastAutoZoomMinX = Double.NaN
     private var lastAutoZoomMaxX = Double.NaN
+    private var overlayGeneration = 0
+    private var overlayActive = false
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
     private var scrubStartX = 0f
     private var scrubStartY = 0f
@@ -177,10 +182,52 @@ class GbChartView @JvmOverloads constructor(
     }
 
     fun setSpec(spec: ChartSpec) {
+        val gen = ++overlayGeneration
         if (spec.isEmpty) {
+            overlayActive = false
+            legend.isEnabled = false
             showMessage(context.getString(R.string.no_data))
             return
         }
+        val baseSelector = selectionContent
+        overlayActive = false
+        legend.isEnabled = false
+        axisRight.textColor = theme.textColor
+        applySpecToChart(spec)
+
+        val overlayMetric = ColmiChartPrefs.getOverlayMetric(context)
+        val minX = spec.xAxis.minimum
+        val maxX = spec.xAxis.maximum
+        val device = findChartsHostDevice(context)
+        if (overlayMetric != ColmiChartPrefs.OverlayMetric.NONE &&
+            device != null &&
+            minX != null &&
+            maxX != null &&
+            spec.endYAxis == null &&
+            spec.xAxis.format == ChartValueFormat.TIME_OF_DAY &&
+            ColmiChartOverlay.detectPrimaryMetric(spec) != overlayMetric
+        ) {
+            ColmiChartOverlay.loadAsync(context, device, overlayMetric, minX.toLong(), maxX.toLong()) { overlayData ->
+                if (gen != overlayGeneration || overlayData == null || overlayData.samples.isEmpty()) {
+                    return@loadAsync
+                }
+                val merged = ColmiChartOverlay.buildOverlaySpec(spec, overlayData)
+                if (merged.endYAxis != null) {
+                    overlayActive = true
+                    selectionContent = ColmiChartOverlay.wrapSelection(baseSelector, overlayData)
+                    applySpecToChart(merged)
+                    axisRight.textColor = overlayData.color
+                    legend.isEnabled = true
+                    legend.textColor = theme.textColor
+                    legend.isWordWrapEnabled = true
+                    notifyDataSetChanged()
+                    invalidate()
+                }
+            }
+        }
+    }
+
+    private fun applySpecToChart(spec: ChartSpec) {
         val styledSpec = ColmiChartPrefs.applyLineStyle(spec, ColmiChartPrefs.getLineStyle(context))
         this.spec = styledSpec
         lastAutoZoomMinX = Double.NaN
@@ -199,6 +246,21 @@ class GbChartView @JvmOverloads constructor(
         data = ChartDataBuilder.build(styledSpec, barLayout!!, BAR_CORNER_DP, xOrigin)
         updateBarLayout(styledSpec)
         accessibility.invalidateRoot()
+    }
+
+    private fun findChartsHostDevice(ctx: Context): nodomain.freeyourgadget.gadgetbridge.impl.GBDevice? {
+        var current: Context? = ctx
+        while (current != null) {
+            if (current is ChartsHost) {
+                return try {
+                    current.device
+                } catch (_: Exception) {
+                    null
+                }
+            }
+            current = (current as? ContextWrapper)?.baseContext
+        }
+        return null
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
@@ -395,7 +457,10 @@ class GbChartView @JvmOverloads constructor(
         val bitmap = toBitmap()
         background = previousBackground
         axes.zip(textColors).forEach { (axis, color) -> axis.textColor = color }
-        legend.isEnabled = false
+        legend.isEnabled = overlayActive
+        if (overlayActive) {
+            legend.textColor = theme.textColor
+        }
         notifyDataSetChanged()
         invalidate()
         return bitmap
@@ -403,7 +468,11 @@ class GbChartView @JvmOverloads constructor(
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         val handled = gestures.onTouchEvent(event)
-        if (zoomable && (event.pointerCount >= 2 || !viewPortHandler.isFullyZoomedOut)) {
+        val shouldLockParent = zoomable && (
+            event.pointerCount >= 2 ||
+                !viewPortHandler.isFullyZoomedOut
+            )
+        if (shouldLockParent) {
             parent?.requestDisallowInterceptTouchEvent(true)
         }
         if (event.pointerCount > 1) {

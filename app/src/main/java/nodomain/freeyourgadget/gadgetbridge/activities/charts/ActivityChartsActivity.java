@@ -405,6 +405,18 @@ public class ActivityChartsActivity extends AbstractGBActivity implements Charts
     }
 
     @Override
+    public boolean onPrepareOptionsMenu(Menu menu) {
+        final MenuItem overlayItem = menu.findItem(R.id.charts_overlay_metric);
+        if (overlayItem != null) {
+            final ColmiChartPrefs.OverlayMetric current = ColmiChartPrefs.getOverlayMetric(this);
+            overlayItem.setTitle(current == ColmiChartPrefs.OverlayMetric.NONE
+                    ? getString(R.string.colmi_chart_overlay_menu)
+                    : getString(R.string.colmi_chart_overlay_active, current.getShortLabel()));
+        }
+        return super.onPrepareOptionsMenu(menu);
+    }
+
+    @Override
     public boolean onOptionsItemSelected(final MenuItem item) {
         final int itemId = item.getItemId();
         if (itemId == R.id.charts_fetch_activity_data) {
@@ -419,6 +431,9 @@ public class ActivityChartsActivity extends AbstractGBActivity implements Charts
                     ? enabledTabsList.get(pos)
                     : null;
             ColmiHealthRangesDialog.show(this, ColmiHealthRanges.topicFromChartName(activeChart), getDevice());
+            return true;
+        } else if (itemId == R.id.charts_overlay_metric) {
+            showOverlayMetricDialog();
             return true;
         } else if (itemId == R.id.charts_display_style) {
             showChartDisplayDialog();
@@ -460,6 +475,29 @@ public class ActivityChartsActivity extends AbstractGBActivity implements Charts
                 })
                 .setPositiveButton(android.R.string.ok, (dialog, which) -> {
                     ColmiChartPrefs.setLineStyle(styles[selected[0]]);
+                    recreate();
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private void showOverlayMetricDialog() {
+        final ColmiChartPrefs.OverlayMetric[] metrics = ColmiChartPrefs.OverlayMetric.values();
+        final String[] labels = new String[metrics.length];
+        final ColmiChartPrefs.OverlayMetric current = ColmiChartPrefs.getOverlayMetric(this);
+        int checkedIndex = 0;
+        for (int i = 0; i < metrics.length; i++) {
+            labels[i] = metrics[i].getLabel();
+            if (metrics[i] == current) {
+                checkedIndex = i;
+            }
+        }
+        new com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.colmi_chart_overlay_title)
+                .setSingleChoiceItems(labels, checkedIndex, (dialog, which) -> {
+                    ColmiChartPrefs.setOverlayMetric(metrics[which]);
+                    dialog.dismiss();
+                    invalidateOptionsMenu();
                     recreate();
                 })
                 .setNegativeButton(android.R.string.cancel, null)

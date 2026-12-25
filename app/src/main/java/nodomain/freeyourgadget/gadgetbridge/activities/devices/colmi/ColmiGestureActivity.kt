@@ -4,8 +4,10 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.graphics.Typeface
 import android.os.Bundle
 import android.view.MenuItem
+import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -132,33 +134,8 @@ class ColmiGestureActivity : AbstractGBActivity() {
         }
         root.addView(container)
 
-        val infoCard = MaterialCardView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { bottomMargin = gap }
-        }
-        val intervalNote = if (YawellRingSyncPrefs.isIntervalSyncEnabled(device)) {
-            "Interval mode is currently ON: continuous gestures automatically pause when Interval mode disconnects the ring and resume only while connected."
-        } else {
-            "If you enable Interval mode later, gestures only run while Bluetooth is connected and pause between periodic syncs."
-        }
-        val infoText = TextView(this).apply {
-            setPadding(pad, pad, pad, pad)
-            text = "Hardware Findings (COLMI Ring 2):\n" +
-                "- Physical button (0x02): not present; ring does not emit general gesture clicks.\n" +
-                "- HID (0x1812): present unbonded; Android blocks app-level GATT access to HID reports.\n" +
-                "- 0xA1 Accelerometer stream: stock firmware streams at ~5 Hz (~200 ms/sample), so very fast sub-100 ms snaps can miss samples—use two distinct wrist twists/flicks (~0.3–1.2s apart) to Arm, then one firm twist/flick to Trigger.\n\n" +
-                "How gestures work:\n" +
-                "1) Arm: perform 2 deliberate wrist flicks/twists within ~1.3s (phone buzzes once).\n" +
-                "2) Command: perform 1 firm flick/twist inside the arm window (phone double-buzzes & runs mapped action).\n\n" +
-                "$intervalNote\n" +
-                "Battery warning: 0xA1 streaming activates fast green/red optical LEDs and drains battery quickly. Stop Test Mode / keep background gestures OFF when done."
-        }
-        infoCard.addView(infoText)
-        container.addView(infoCard)
-
         val statusCard = MaterialCardView(this).apply {
+            radius = 14 * dp
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -170,11 +147,12 @@ class ColmiGestureActivity : AbstractGBActivity() {
         }
         stateText = TextView(this).apply {
             textSize = 18f
+            setTypeface(null, Typeface.BOLD)
             text = "State: IDLE (Tap Start Test Mode below)"
         }
         liveGText = TextView(this).apply {
             setPadding(0, (6 * dp).toInt(), 0, 0)
-            text = "Total: -- g | Sensitivity: ${ColmiGesturePrefs.getSensitivity(device).name}"
+            text = "Rate: -- Hz | Now: -- g | Sensitivity: ${ColmiGesturePrefs.getSensitivity(device).name}"
         }
         statusInner.addView(stateText)
         statusInner.addView(liveGText)
@@ -219,6 +197,52 @@ class ColmiGestureActivity : AbstractGBActivity() {
             }
         }
         container.addView(fireBtn)
+
+        val quickGuideCard = MaterialCardView(this).apply {
+            radius = 12 * dp
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply { bottomMargin = gap }
+        }
+        val guideBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, (12 * dp).toInt(), pad, (12 * dp).toInt())
+        }
+        guideBox.addView(TextView(this).apply {
+            text = "1. Arm: 2 deliberate wrist twists/flicks (~0.3-1.3s apart) -> 1 buzz\n" +
+                "2. Command: 1 firm twist/flick inside arm window -> 2 buzzes"
+            textSize = 13.5f
+        })
+        val intervalNote = if (YawellRingSyncPrefs.isIntervalSyncEnabled(device)) {
+            "Interval mode is ON: gestures automatically pause while disconnected between syncs."
+        } else {
+            "Interval mode (if enabled later) pauses gestures while disconnected between syncs."
+        }
+        val detailsText = TextView(this).apply {
+            visibility = View.GONE
+            textSize = 12.5f
+            setPadding(0, (8 * dp).toInt(), 0, 0)
+            text = "- No physical button (0x02) on ring; HID (0x1812) is restricted when unbonded.\n" +
+                "- 0xA1 streams at ~5 Hz (~200 ms/sample), so slow/deliberate twists register much more reliably than sub-100 ms snaps.\n" +
+                "- $intervalNote\n" +
+                "- Battery warning: 0xA1 turns on fast green/red LEDs; stop Test Mode / keep background gestures OFF when done."
+        }
+        val detailsToggle = TextView(this).apply {
+            text = "Hardware & battery details (+)"
+            textSize = 13f
+            setTypeface(null, Typeface.BOLD)
+            setPadding(0, (8 * dp).toInt(), 0, 0)
+            setOnClickListener {
+                val expand = detailsText.visibility != View.VISIBLE
+                detailsText.visibility = if (expand) View.VISIBLE else View.GONE
+                text = if (expand) "Hardware & battery details (-)" else "Hardware & battery details (+)"
+            }
+        }
+        guideBox.addView(detailsToggle)
+        guideBox.addView(detailsText)
+        quickGuideCard.addView(guideBox)
+        container.addView(quickGuideCard)
 
         logText = TextView(this).apply {
             text = "Gesture event log appears here during Test Mode."

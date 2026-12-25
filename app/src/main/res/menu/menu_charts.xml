@@ -21,6 +21,12 @@
         app:iconTint="?attr/actionmenu_icon_color"
         app:showAsAction="ifRoom" />
     <item
+        android:id="@+id/charts_overlay_metric"
+        android:icon="@drawable/ic_tune"
+        android:title="@string/colmi_chart_overlay_menu"
+        app:iconTint="?attr/actionmenu_icon_color"
+        app:showAsAction="never" />
+    <item
         android:id="@+id/charts_display_style"
         android:icon="@drawable/ic_tune"
         android:title="@string/colmi_chart_display_menu"

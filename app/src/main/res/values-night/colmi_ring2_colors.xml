@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="colmi_status_ok">#4ADE80</color>
+    <color name="colmi_status_ok_tint">#264ADE80</color>
+    <color name="colmi_status_warning">#FBBF24</color>
+    <color name="colmi_status_warning_tint">#26FBBF24</color>
+    <color name="colmi_range_zone">#404ADE80</color>
+</resources>

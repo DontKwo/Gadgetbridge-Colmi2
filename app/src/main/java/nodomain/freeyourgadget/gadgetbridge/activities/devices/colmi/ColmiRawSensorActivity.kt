@@ -4,7 +4,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Bundle
 import android.view.MenuItem
@@ -14,6 +13,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.localbroadcastmanager.content.LocalBroadcastManager
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
@@ -160,7 +160,7 @@ class ColmiRawSensorActivity : AbstractGBActivity() {
             text = "Start 0xA1"
             setOnClickListener { startStream() }
         }
-        val stopBtn = MaterialButton(this).apply {
+        val stopBtn = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
             text = "Stop 0xA1"
             setOnClickListener { stopStream() }
         }
@@ -175,7 +175,7 @@ class ColmiRawSensorActivity : AbstractGBActivity() {
             orientation = LinearLayout.HORIZONTAL
             setPadding(0, (4 * dp).toInt(), 0, (12 * dp).toInt())
         }
-        pauseButton = MaterialButton(this).apply {
+        pauseButton = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
             text = "Pause UI"
             setOnClickListener {
                 paused = !paused
@@ -183,7 +183,7 @@ class ColmiRawSensorActivity : AbstractGBActivity() {
                 if (!paused) updateUiFromLatest()
             }
         }
-        filterButton = MaterialButton(this).apply {
+        filterButton = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
             text = "Filter: ALL"
             setOnClickListener {
                 subtypeFilter = when (subtypeFilter) {
@@ -195,7 +195,7 @@ class ColmiRawSensorActivity : AbstractGBActivity() {
                 updateUiFromLatest()
             }
         }
-        val exportBtn = MaterialButton(this).apply {
+        val exportBtn = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
             text = "Export CSV"
             setOnClickListener {
                 val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
@@ -328,10 +328,10 @@ class ColmiRawSensorActivity : AbstractGBActivity() {
             )
             if (mag in 0.85..1.15) {
                 restCheckText.text = String.format(Locale.US, "Scale check OK: |a| = %.3f g (~1.00 g at rest)", mag)
-                restCheckText.setTextColor(Color.parseColor("#16A34A"))
+                restCheckText.setTextColor(ContextCompat.getColor(this, R.color.colmi_status_ok))
             } else {
                 restCheckText.text = String.format(Locale.US, "Moving or scale differs: |a| = %.3f g (expected ~1.00 g at rest)", mag)
-                restCheckText.setTextColor(Color.parseColor("#D97706"))
+                restCheckText.setTextColor(ContextCompat.getColor(this, R.color.colmi_status_warning))
             }
         } else if (visible.isNotEmpty()) {
             val last = visible.last()

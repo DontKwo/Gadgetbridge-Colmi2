@@ -22,14 +22,14 @@
     <string name="colmi_health_cat_phone">Extra phone-triggered checks (only while connected)</string>
     <string name="colmi_health_cat_ondemand">On-demand &amp; live readings</string>
     <string name="colmi_query_schedule_info_title">When to use extra phone checks</string>
-    <string name="colmi_query_schedule_info_summary">Use the toggles above for battery-friendly background logging saved on the ring (Heart Rate every 5–60 min, SpO2/HRV hourly, Temp ~30 min). Set intervals below only if you want your phone to actively request extra 0x69 measurements (or 0x25 temp downloads) while Bluetooth stays connected.</string>
+    <string name="colmi_query_schedule_info_summary">Use the toggles above for battery-friendly background logging saved on the ring (Heart Rate every 5-60 min, SpO2/HRV hourly, Temp ~30 min). Set intervals below only if you want your phone to actively request extra 0x69 measurements (or 0x25 temp downloads) while Bluetooth stays connected.</string>
     <string name="colmi_query_hr_title">Extra phone HR check interval</string>
     <string name="colmi_query_spo2_title">Extra phone SpO2 check interval</string>
     <string name="colmi_query_stress_title">Extra phone Stress check interval</string>
     <string name="colmi_query_hrv_title">Extra phone HRV check interval</string>
     <string name="colmi_query_temp_title">Extra temperature log sync interval</string>
     <string name="colmi_alerts_screen_title">Health alerts</string>
-    <string name="colmi_alerts_screen_summary">Post-sync high/low HR, low SpO2, skin temperature &amp; quiet hours</string>
+    <string name="colmi_alerts_screen_summary">Post-sync high/low HR, low SpO2, skin temperature &amp; silent hours</string>
     <string name="colmi_chart_line_style_title">Chart points &amp; trend interpolation</string>
     <string name="colmi_chart_style_default">Chart default</string>
     <string name="colmi_chart_style_dots">Single dots only (unconnected)</string>
@@ -40,6 +40,9 @@
     <string name="colmi_chart_display_menu">Chart display &amp; zoom</string>
     <string name="colmi_chart_auto_zoom_turn_on">Turn Auto-Zoom ON</string>
     <string name="colmi_chart_auto_zoom_turn_off">Turn Auto-Zoom OFF</string>
+    <string name="colmi_chart_overlay_menu">Overlay metric (correlate)</string>
+    <string name="colmi_chart_overlay_active">Overlay: %1$s</string>
+    <string name="colmi_chart_overlay_title">Overlay second metric (right axis)</string>
     <string name="colmi_health_ranges_menu">Healthy human ranges</string>
     <string name="colmi_about_you_ranges_category">Your personalized healthy chart ranges</string>
     <string name="colmi_gestures_screen_title">Gestures</string>
@@ -63,7 +66,7 @@
 
     <string name="colmi_packet_inspector_title">BLE packet inspector</string>
     <string name="colmi_packet_inspector_summary">Live log of TX/RX/READ packets, decoded fields, and unknown frames</string>
-    <string name="colmi_packet_filter_hint">Filter by hex, opcode, characteristic, or decoded text</string>
+    <string name="colmi_packet_filter_hint">Filter hex, opcode, or decoded fields</string>
     <string name="colmi_raw_sensor_title">Live raw sensors (0xA1)</string>
     <string name="colmi_raw_sensor_summary">Stream 12-bit accelerometer counts and g magnitude with pause &amp; CSV export</string>
     <string name="colmi_raw_battery_warning">Battery warning: continuous 0xA1 raw streaming keeps the accelerometer and BLE radio awake and drains the ring battery much faster than normal. Stop streaming when done.</string>
@@ -83,10 +86,10 @@
     <string name="colmi_alert_spo2_delta_title">SpO2 drop from baseline</string>
     <string name="colmi_alert_temp_delta_title">Temperature baseline deviation</string>
     <string name="colmi_alert_cooldown_title">Alert cooldown period</string>
-    <string name="colmi_alert_quiet_hours_title">Quiet hours</string>
+    <string name="colmi_alert_quiet_hours_title">Silent hours</string>
     <string name="colmi_alert_quiet_hours_summary">Suppress alert notifications during sleeping hours</string>
-    <string name="colmi_alert_quiet_start_title">Quiet hours start</string>
-    <string name="colmi_alert_quiet_end_title">Quiet hours end</string>
+    <string name="colmi_alert_quiet_start_title">Silent hours start</string>
+    <string name="colmi_alert_quiet_end_title">Silent hours end</string>
     <string name="colmi_bpm_format" translatable="false">%.0f bpm</string>
     <string name="colmi_bpm_delta_format" translatable="false">+/- %.0f bpm</string>
     <string name="colmi_pct_format" translatable="false">%.0f %%</string>

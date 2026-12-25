@@ -4,7 +4,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Bundle
 import android.text.Editable
@@ -16,11 +15,14 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.localbroadcastmanager.content.LocalBroadcastManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
+import com.google.android.material.chip.Chip
+import com.google.android.material.chip.ChipGroup
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.activities.AbstractGBActivity
@@ -104,32 +106,30 @@ class ColmiPacketInspectorActivity : AbstractGBActivity() {
         }
         root.addView(searchEdit)
 
-        val filterRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
+        val chipGroup = ChipGroup(this).apply {
+            isSingleSelection = true
+            isSelectionRequired = true
             setPadding(0, (4 * dp).toInt(), 0, (4 * dp).toInt())
         }
         listOf("ALL", "TX", "RX", "UNKNOWN").forEach { mode ->
-            val btn = MaterialButton(this).apply {
+            val chip = Chip(this).apply {
                 text = mode
-                textSize = 11f
-                setPadding((8 * dp).toInt(), 0, (8 * dp).toInt(), 0)
+                isCheckable = true
+                isChecked = mode == modeFilter
                 setOnClickListener {
                     modeFilter = mode
                     refreshList()
                 }
             }
-            val lp = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                marginEnd = (4 * dp).toInt()
-            }
-            filterRow.addView(btn, lp)
+            chipGroup.addView(chip)
         }
-        root.addView(filterRow)
+        root.addView(chipGroup)
 
         val actionRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(0, 0, 0, (6 * dp).toInt())
         }
-        pauseButton = MaterialButton(this).apply {
+        pauseButton = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
             text = "Pause"
             textSize = 11f
             setOnClickListener {
@@ -138,7 +138,7 @@ class ColmiPacketInspectorActivity : AbstractGBActivity() {
                 if (!paused) refreshList()
             }
         }
-        val clearBtn = MaterialButton(this).apply {
+        val clearBtn = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
             text = "Clear"
             textSize = 11f
             setOnClickListener {
@@ -146,7 +146,7 @@ class ColmiPacketInspectorActivity : AbstractGBActivity() {
                 refreshList()
             }
         }
-        val exportBtn = MaterialButton(this).apply {
+        val exportBtn = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
             text = "Export"
             textSize = 11f
             setOnClickListener {
@@ -284,7 +284,7 @@ class ColmiPacketInspectorActivity : AbstractGBActivity() {
             header.text = "$ts  [${entry.direction}]  ${entry.characteristicLabel}"
             decoded.text = entry.decodedSummary
             if (!entry.known) {
-                decoded.setTextColor(Color.parseColor("#D97706"))
+                decoded.setTextColor(ContextCompat.getColor(decoded.context, R.color.colmi_status_warning))
             } else {
                 decoded.setTextColor(header.currentTextColor)
             }

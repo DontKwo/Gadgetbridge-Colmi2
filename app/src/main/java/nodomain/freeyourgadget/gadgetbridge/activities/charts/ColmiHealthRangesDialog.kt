@@ -15,6 +15,7 @@ import android.view.ViewGroup
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.core.content.ContextCompat
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
@@ -22,6 +23,7 @@ import com.google.android.material.chip.Chip
 import com.google.android.material.chip.ChipGroup
 import com.google.android.material.color.MaterialColors
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
+import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.activities.AboutUserPreferencesActivity
 import nodomain.freeyourgadget.gadgetbridge.devices.ColmiHeartRateSampleProvider
 import nodomain.freeyourgadget.gadgetbridge.devices.ColmiHrvValueSampleProvider
@@ -124,8 +126,12 @@ object ColmiHealthRangesDialog {
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             }
             val (pillBg, pillFg) = when (statusTone) {
-                ColmiHealthRanges.StatusTone.IN_RANGE -> Color.parseColor("#1A22C55E") to Color.parseColor("#16A34A")
-                ColmiHealthRanges.StatusTone.ATTENTION -> Color.parseColor("#1AF59E0B") to Color.parseColor("#D97706")
+                ColmiHealthRanges.StatusTone.IN_RANGE ->
+                    ContextCompat.getColor(context, R.color.colmi_status_ok_tint) to
+                        ContextCompat.getColor(context, R.color.colmi_status_ok)
+                ColmiHealthRanges.StatusTone.ATTENTION ->
+                    ContextCompat.getColor(context, R.color.colmi_status_warning_tint) to
+                        ContextCompat.getColor(context, R.color.colmi_status_warning)
                 ColmiHealthRanges.StatusTone.NEUTRAL -> surfaceVariant to onSurfaceMuted
             }
             val statusPill = TextView(context).apply {
@@ -219,11 +225,12 @@ object ColmiHealthRangesDialog {
                     marker = live.markerValue,
                     markerColor = pillFg,
                     trackColor = surfaceVariant,
+                    labelColor = onSurfaceMuted,
                 ).apply {
                     layoutParams = LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
-                        (26 * dp).toInt(),
-                    ).apply { bottomMargin = (8 * dp).toInt() }
+                        (38 * dp).toInt(),
+                    ).apply { bottomMargin = (6 * dp).toInt() }
                 },
             )
             rangeInner.addView(TextView(context).apply {
@@ -235,7 +242,7 @@ object ColmiHealthRangesDialog {
             contentContainer.addView(rangeCard)
 
             contentContainer.addView(TextView(context).apply {
-                text = "Informational wellness guide (age ${profile.ageYears}) — not medical advice."
+                text = "Informational wellness guide for age ${profile.ageYears} (not medical advice)."
                 textSize = 11.5f
                 setTextColor(onSurfaceMuted)
                 setPadding(0, 0, 0, (10 * dp).toInt())
@@ -353,18 +360,28 @@ object ColmiHealthRangesDialog {
         private val marker: Double?,
         private val markerColor: Int,
         private val trackColor: Int,
+        private val labelColor: Int,
     ) : View(context) {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG)
         private val rect = RectF()
-        private val zoneColor = Color.parseColor("#3822C55E")
-        private val zoneEdgeColor = Color.parseColor("#16A34A")
+        private val zoneColor = ContextCompat.getColor(context, R.color.colmi_range_zone)
+        private val zoneEdgeColor = ContextCompat.getColor(context, R.color.colmi_status_ok)
+
+        private fun formatBound(v: Double): String {
+            return if (kotlin.math.abs(v - v.roundToInt()) < 0.05) {
+                v.roundToInt().toString()
+            } else {
+                String.format(Locale.US, "%.1f", v)
+            }
+        }
 
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
             val dp = resources.displayMetrics.density
-            val hPad = 8 * dp
+            val hPad = 14 * dp
             val trackH = 8 * dp
-            val cy = height / 2f
+            val cy = 12 * dp
             val w = (width - hPad * 2).coerceAtLeast(1f)
             val span = (scaleMax - scaleMin).coerceAtLeast(1e-6)
 
@@ -390,6 +407,18 @@ object ColmiHealthRangesDialog {
             paint.strokeWidth = 1.5f * dp
             canvas.drawLine(zLeft, cy - 6 * dp, zLeft, cy + 6 * dp, paint)
             canvas.drawLine(zRight, cy - 6 * dp, zRight, cy + 6 * dp, paint)
+
+            // Boundary tick labels below the healthy zone edges
+            labelPaint.color = labelColor
+            labelPaint.textSize = 10.5f * dp
+            labelPaint.textAlign = Paint.Align.CENTER
+            val labelY = cy + 19 * dp
+            val minLbl = formatBound(refMin)
+            val maxLbl = formatBound(refMax)
+            val leftX = zLeft.coerceIn(hPad + 8 * dp, width - hPad - 24 * dp)
+            val rightX = zRight.coerceIn(leftX + 22 * dp, width - hPad - 8 * dp)
+            canvas.drawText(minLbl, leftX, labelY, labelPaint)
+            canvas.drawText(maxLbl, rightX, labelY, labelPaint)
 
             // Marker dot for current/active reading
             if (marker != null) {

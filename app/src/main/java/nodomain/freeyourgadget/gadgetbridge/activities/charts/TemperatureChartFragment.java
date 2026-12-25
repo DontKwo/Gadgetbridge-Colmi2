@@ -215,6 +215,8 @@ public class TemperatureChartFragment extends AbstractChartFragment<TemperatureC
             switch (lineStyle) {
                 case DOTS_ONLY:
                     dataSet.setColor(Color.TRANSPARENT);
+                    dataSet.setLineWidth(0f);
+                    dataSet.setDrawFilledEnabled(false);
                     dataSet.setDrawCirclesEnabled(true);
                     break;
                 case LINEAR:

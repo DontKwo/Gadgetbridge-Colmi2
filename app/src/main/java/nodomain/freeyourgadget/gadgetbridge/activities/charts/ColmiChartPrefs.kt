@@ -18,6 +18,46 @@ import kotlin.math.floor
 object ColmiChartPrefs {
     const val PREF_CHART_LINE_STYLE = "colmi_chart_line_style"
     const val PREF_CHART_AUTO_ZOOM_Y = "colmi_chart_auto_zoom_y"
+    const val PREF_CHART_OVERLAY_METRIC = "colmi_chart_overlay_metric"
+
+    enum class OverlayMetric(
+        val prefValue: String,
+        val label: String,
+        val shortLabel: String,
+    ) {
+        NONE("none", "None (off)", "Off"),
+        STEPS("steps", "Steps (per interval)", "Steps"),
+        HEART_RATE("heart_rate", "Heart Rate (bpm)", "HR"),
+        SPO2("spo2", "Blood Oxygen (%)", "SpO2"),
+        TEMPERATURE("temperature", "Skin Temperature", "Temp"),
+        STRESS("stress", "Stress Index", "Stress"),
+        HRV("hrv", "HRV (ms)", "HRV");
+
+        companion object {
+            @JvmStatic
+            fun fromPref(raw: String?): OverlayMetric {
+                return entries.firstOrNull { it.prefValue == raw } ?: NONE
+            }
+        }
+    }
+
+    @JvmStatic
+    fun getOverlayMetric(context: Context): OverlayMetric {
+        val prefs = try {
+            GBApplication.getPrefs()
+        } catch (_: Exception) {
+            null
+        }
+        return OverlayMetric.fromPref(prefs?.getString(PREF_CHART_OVERLAY_METRIC, OverlayMetric.NONE.prefValue))
+    }
+
+    @JvmStatic
+    fun setOverlayMetric(metric: OverlayMetric) {
+        GBApplication.getPrefs().getPreferences()
+            .edit()
+            .putString(PREF_CHART_OVERLAY_METRIC, metric.prefValue)
+            .apply()
+    }
 
     enum class LineStyle(val prefValue: String) {
         DEFAULT("default"),
@@ -80,12 +120,12 @@ object ColmiChartPrefs {
         }
         val updatedSeries = spec.series.map { series ->
             val style = series.style
-            if (style !is SeriesStyle.Line) {
+            if (style !is SeriesStyle.Line || series.key.startsWith("overlay_")) {
                 series
             } else {
                 val nextStyle = when (lineStyle) {
                     LineStyle.DEFAULT -> style
-                    LineStyle.DOTS_ONLY -> style.copy(showLine = false, showPoints = true)
+                    LineStyle.DOTS_ONLY -> style.copy(showLine = false, showPoints = true, filled = false)
                     LineStyle.LINEAR -> style.copy(showLine = true, showPoints = true, curve = LineCurve.STRAIGHT)
                     LineStyle.POLYNOMIAL -> style.copy(showLine = true, showPoints = true, curve = LineCurve.SMOOTH)
                 }
