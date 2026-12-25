@@ -1,0 +1,87 @@
+package nodomain.freeyourgadget.gadgetbridge.devices.yawell.ring
+
+import android.content.SharedPreferences
+import nodomain.freeyourgadget.gadgetbridge.GBApplication
+import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
+
+/**
+ * Per-device configuration helpers for COLMI Ring 2 accelerometer gestures.
+ */
+object ColmiGesturePrefs {
+    const val PREF_GESTURES_ENABLED = "colmi_gestures_enabled"
+    const val PREF_GESTURE_SENSITIVITY = "colmi_gesture_sensitivity"
+    const val PREF_GESTURE_ARM_WINDOW_SEC = "colmi_gesture_arm_window_sec"
+    const val PREF_GESTURE_COOLDOWN_SEC = "colmi_gesture_cooldown_sec"
+    const val PREF_GESTURE_VIBRATE = "colmi_gesture_vibrate"
+    const val PREF_GESTURE_ACTION = "colmi_gesture_action"
+    const val PREF_GESTURE_INTENT_ACTION = "colmi_gesture_intent_action"
+    const val PREF_GESTURE_INTENT_EXTRA_KEY = "colmi_gesture_intent_extra_key"
+    const val PREF_GESTURE_INTENT_EXTRA_VALUE = "colmi_gesture_intent_extra_value"
+
+    const val ACTION_NONE = "none"
+    const val ACTION_MEDIA_PLAY_PAUSE = "media_play_pause"
+    const val ACTION_MEDIA_NEXT = "media_next"
+    const val ACTION_MEDIA_PREVIOUS = "media_previous"
+    const val ACTION_CUSTOM_BROADCAST = "custom_broadcast"
+
+    private fun prefs(device: GBDevice?): SharedPreferences? {
+        val address = device?.address ?: return null
+        return try {
+            GBApplication.getDeviceSpecificSharedPrefs(address)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    @JvmStatic
+    fun isEnabled(device: GBDevice?): Boolean {
+        return prefs(device)?.getBoolean(PREF_GESTURES_ENABLED, false) ?: false
+    }
+
+    @JvmStatic
+    fun getSensitivity(device: GBDevice?): ColmiGestureClassifier.Sensitivity {
+        val raw = prefs(device)?.getString(
+            PREF_GESTURE_SENSITIVITY,
+            ColmiGestureClassifier.Sensitivity.MEDIUM.prefValue,
+        )
+        return ColmiGestureClassifier.Sensitivity.fromPref(raw)
+    }
+
+    @JvmStatic
+    fun getArmWindowMs(device: GBDevice?): Long {
+        val sec = prefs(device)?.getInt(PREF_GESTURE_ARM_WINDOW_SEC, 4) ?: 4
+        return sec.coerceIn(2, 10) * 1000L
+    }
+
+    @JvmStatic
+    fun getCooldownMs(device: GBDevice?): Long {
+        val sec = prefs(device)?.getInt(PREF_GESTURE_COOLDOWN_SEC, 3) ?: 3
+        return sec.coerceIn(1, 15) * 1000L
+    }
+
+    @JvmStatic
+    fun isVibrateEnabled(device: GBDevice?): Boolean {
+        return prefs(device)?.getBoolean(PREF_GESTURE_VIBRATE, true) ?: true
+    }
+
+    @JvmStatic
+    fun getAction(device: GBDevice?): String {
+        return prefs(device)?.getString(PREF_GESTURE_ACTION, ACTION_MEDIA_PLAY_PAUSE)
+            ?: ACTION_MEDIA_PLAY_PAUSE
+    }
+
+    @JvmStatic
+    fun getIntentAction(device: GBDevice?): String {
+        return prefs(device)?.getString(PREF_GESTURE_INTENT_ACTION, "")?.trim().orEmpty()
+    }
+
+    @JvmStatic
+    fun getIntentExtraKey(device: GBDevice?): String {
+        return prefs(device)?.getString(PREF_GESTURE_INTENT_EXTRA_KEY, "")?.trim().orEmpty()
+    }
+
+    @JvmStatic
+    fun getIntentExtraValue(device: GBDevice?): String {
+        return prefs(device)?.getString(PREF_GESTURE_INTENT_EXTRA_VALUE, "")?.trim().orEmpty()
+    }
+}

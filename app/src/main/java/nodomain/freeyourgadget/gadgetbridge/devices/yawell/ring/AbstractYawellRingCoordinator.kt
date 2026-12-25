@@ -19,6 +19,7 @@ package nodomain.freeyourgadget.gadgetbridge.devices.yawell.ring
 import android.content.Intent
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import nodomain.freeyourgadget.gadgetbridge.R
+import nodomain.freeyourgadget.gadgetbridge.activities.devices.colmi.ColmiGestureActivity
 import nodomain.freeyourgadget.gadgetbridge.activities.devices.colmi.ColmiMeasureNowActivity
 import nodomain.freeyourgadget.gadgetbridge.activities.devices.colmi.ColmiPacketInspectorActivity
 import nodomain.freeyourgadget.gadgetbridge.activities.devices.colmi.ColmiRawSensorActivity
@@ -513,6 +514,105 @@ abstract class AbstractYawellRingCoordinator : AbstractBLEDeviceCoordinator() {
                 defaultValue = "07:00",
                 connectedOnly = false,
             )
+        }
+        screen(
+            key = "colmi_gestures_screen",
+            title = R.string.colmi_gestures_screen_title,
+            summary = R.string.colmi_gestures_screen_summary,
+            icon = R.drawable.ic_touch_double,
+        ) {
+            info(
+                key = "colmi_gestures_info",
+                title = R.string.colmi_gestures_info_title,
+                summary = R.string.colmi_gestures_info_summary,
+                icon = R.drawable.ic_warning,
+                connectedOnly = false,
+            )
+            switchSetting(
+                key = ColmiGesturePrefs.PREF_GESTURES_ENABLED,
+                title = R.string.colmi_gestures_enabled_title,
+                summary = R.string.colmi_gestures_enabled_summary,
+                icon = R.drawable.ic_touch_double,
+                defaultValue = false,
+                connectedOnly = false,
+            )
+            list(
+                key = ColmiGesturePrefs.PREF_GESTURE_SENSITIVITY,
+                title = R.string.colmi_gesture_sensitivity_title,
+                icon = R.drawable.ic_tune,
+                defaultValue = ColmiGestureClassifier.Sensitivity.MEDIUM.prefValue,
+                entriesRes = R.array.colmi_gesture_sensitivity_entries,
+                entryValuesRes = R.array.colmi_gesture_sensitivity_values,
+                connectedOnly = false,
+            )
+            seekbar(
+                key = ColmiGesturePrefs.PREF_GESTURE_ARM_WINDOW_SEC,
+                title = R.string.colmi_gesture_arm_window_title,
+                icon = R.drawable.ic_timer,
+                min = 2,
+                max = 10,
+                defaultValue = 4,
+                valueFormat = R.string.colmi_seconds_format,
+                connectedOnly = false,
+            )
+            seekbar(
+                key = ColmiGesturePrefs.PREF_GESTURE_COOLDOWN_SEC,
+                title = R.string.colmi_gesture_cooldown_title,
+                icon = R.drawable.ic_timer,
+                min = 1,
+                max = 15,
+                defaultValue = 3,
+                valueFormat = R.string.colmi_seconds_format,
+                connectedOnly = false,
+            )
+            switchSetting(
+                key = ColmiGesturePrefs.PREF_GESTURE_VIBRATE,
+                title = R.string.colmi_gesture_vibrate_title,
+                icon = R.drawable.ic_vibration,
+                defaultValue = true,
+                connectedOnly = false,
+            )
+            list(
+                key = ColmiGesturePrefs.PREF_GESTURE_ACTION,
+                title = R.string.colmi_gesture_action_title,
+                icon = R.drawable.ic_play,
+                defaultValue = ColmiGesturePrefs.ACTION_MEDIA_PLAY_PAUSE,
+                entriesRes = R.array.colmi_gesture_action_entries,
+                entryValuesRes = R.array.colmi_gesture_action_values,
+                connectedOnly = false,
+            )
+            text(
+                key = ColmiGesturePrefs.PREF_GESTURE_INTENT_ACTION,
+                title = R.string.colmi_gesture_intent_action_title,
+                summary = R.string.colmi_gesture_intent_action_summary,
+                icon = R.drawable.ic_send,
+                defaultValue = "",
+                connectedOnly = false,
+            )
+            text(
+                key = ColmiGesturePrefs.PREF_GESTURE_INTENT_EXTRA_KEY,
+                title = R.string.colmi_gesture_intent_extra_key_title,
+                icon = R.drawable.ic_tune,
+                defaultValue = "",
+                connectedOnly = false,
+            )
+            text(
+                key = ColmiGesturePrefs.PREF_GESTURE_INTENT_EXTRA_VALUE,
+                title = R.string.colmi_gesture_intent_extra_value_title,
+                icon = R.drawable.ic_tune,
+                defaultValue = "",
+                connectedOnly = false,
+            )
+            action(
+                key = "colmi_gesture_test_mode_action",
+                title = R.string.colmi_gesture_test_mode_title,
+                summary = R.string.colmi_gesture_test_mode_summary,
+                icon = R.drawable.ic_sensor_calibration,
+                connectedOnly = false,
+            ) { context, _ ->
+                context.startActivity(Intent(context, ColmiGestureActivity::class.java).putExtra(GBDevice.EXTRA_DEVICE, device))
+                true
+            }
         }
         screen(
             key = DeviceSpecificSettingsScreen.CONNECTION.key,
