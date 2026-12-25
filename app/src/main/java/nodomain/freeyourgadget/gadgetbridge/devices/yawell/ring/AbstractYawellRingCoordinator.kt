@@ -20,7 +20,6 @@ import android.content.Intent
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.activities.devices.colmi.ColmiMeasureNowActivity
-import nodomain.freeyourgadget.gadgetbridge.activities.devices.colmi.ColmiMenstrualCycleActivity
 import nodomain.freeyourgadget.gadgetbridge.activities.devices.colmi.ColmiPacketInspectorActivity
 import nodomain.freeyourgadget.gadgetbridge.activities.devices.colmi.ColmiRawSensorActivity
 import nodomain.freeyourgadget.gadgetbridge.activities.devicesettings.DeviceSettingsPreferenceConst
@@ -235,122 +234,126 @@ abstract class AbstractYawellRingCoordinator : AbstractBLEDeviceCoordinator() {
             title = R.string.pref_header_health,
             icon = R.drawable.ic_health,
         ) {
-            heartrateMeasurementInterval(
-                heartRateMeasurementIntervals,
-                connectedOnly = false,
-            )
-            switchSetting(
-                key = "heartrate_stress_monitoring",
-                title = R.string.prefs_stress_monitoring_title,
-                summary = R.string.prefs_stress_monitoring_description,
-                icon = R.drawable.ic_mood_bad,
-                defaultValue = false,
-                connectedOnly = false,
-            )
-            switchSetting(
-                key = "spo2_all_day_monitoring_enabled",
-                title = R.string.prefs_spo2_monitoring_title,
-                summary = R.string.prefs_spo2_monitoring_description,
-                icon = R.drawable.ic_spo2,
-                defaultValue = false,
-                connectedOnly = false,
-            )
-            switchSetting(
-                key = "hrv_all_day_monitoring_enabled",
-                title = R.string.prefs_hrv_monitoring_title,
-                summary = R.string.prefs_hrv_monitoring_description,
-                icon = R.drawable.ic_show_chart,
-                defaultValue = false,
-                connectedOnly = false,
-            )
-            switchSetting(
-                key = "continuous_skin_temperature_measurement",
-                title = R.string.pref_continuous_skin_temperature_measurement_title,
-                icon = R.drawable.ic_temperature,
-                defaultValue = false,
-                visibleWhen = { supportsContinuousTemperature(device) },
-                connectedOnly = false,
-            )
-            switchSetting(
-                key = YawellRingCapabilities.PREF_ALLOW_TEMP_PROBE,
-                title = R.string.colmi_pref_allow_temp_probe_title,
-                summary = R.string.colmi_pref_allow_temp_probe_summary,
-                icon = R.drawable.ic_temperature,
-                defaultValue = true,
-                connectedOnly = false,
-            )
-            info(
-                key = "colmi_query_schedule_info",
-                title = R.string.colmi_query_schedule_info_title,
-                summary = R.string.colmi_query_schedule_info_summary,
-                icon = R.drawable.ic_timer,
-                connectedOnly = false,
-            )
-            list(
-                key = ColmiSensorSchedulePrefs.PREF_QUERY_HR_MINUTES,
-                title = R.string.colmi_query_hr_title,
-                icon = R.drawable.ic_heartrate,
-                defaultValue = "0",
-                entriesRes = R.array.colmi_sensor_query_entries,
-                entryValuesRes = R.array.colmi_sensor_query_values,
-                connectedOnly = false,
-            )
-            list(
-                key = ColmiSensorSchedulePrefs.PREF_QUERY_SPO2_MINUTES,
-                title = R.string.colmi_query_spo2_title,
-                icon = R.drawable.ic_spo2,
-                defaultValue = "0",
-                entriesRes = R.array.colmi_sensor_query_entries,
-                entryValuesRes = R.array.colmi_sensor_query_values,
-                connectedOnly = false,
-            )
-            list(
-                key = ColmiSensorSchedulePrefs.PREF_QUERY_STRESS_MINUTES,
-                title = R.string.colmi_query_stress_title,
-                icon = R.drawable.ic_mood_bad,
-                defaultValue = "0",
-                entriesRes = R.array.colmi_sensor_query_entries,
-                entryValuesRes = R.array.colmi_sensor_query_values,
-                connectedOnly = false,
-            )
-            list(
-                key = ColmiSensorSchedulePrefs.PREF_QUERY_HRV_MINUTES,
-                title = R.string.colmi_query_hrv_title,
-                icon = R.drawable.ic_show_chart,
-                defaultValue = "0",
-                entriesRes = R.array.colmi_sensor_query_entries,
-                entryValuesRes = R.array.colmi_sensor_query_values,
-                connectedOnly = false,
-            )
-            list(
-                key = ColmiSensorSchedulePrefs.PREF_QUERY_TEMP_MINUTES,
-                title = R.string.colmi_query_temp_title,
-                icon = R.drawable.ic_temperature,
-                defaultValue = "0",
-                entriesRes = R.array.colmi_sensor_query_entries,
-                entryValuesRes = R.array.colmi_sensor_query_values,
-                connectedOnly = false,
-            )
-            action(
-                key = "colmi_measure_now_action",
-                title = R.string.colmi_measure_now_title,
-                summary = R.string.colmi_measure_now_summary,
-                icon = R.drawable.ic_heartrate,
-                connectedOnly = false,
-            ) { context, _ ->
-                context.startActivity(Intent(context, ColmiMeasureNowActivity::class.java).putExtra(GBDevice.EXTRA_DEVICE, device))
-                true
+            category(
+                key = "colmi_health_cat_ring",
+                title = R.string.colmi_health_cat_ring,
+            ) {
+                heartrateMeasurementInterval(
+                    heartRateMeasurementIntervals,
+                    connectedOnly = false,
+                )
+                switchSetting(
+                    key = "heartrate_stress_monitoring",
+                    title = R.string.prefs_stress_monitoring_title,
+                    summary = R.string.prefs_stress_monitoring_description,
+                    icon = R.drawable.ic_mood_bad,
+                    defaultValue = false,
+                    connectedOnly = false,
+                )
+                switchSetting(
+                    key = "spo2_all_day_monitoring_enabled",
+                    title = R.string.prefs_spo2_monitoring_title,
+                    summary = R.string.prefs_spo2_monitoring_description,
+                    icon = R.drawable.ic_spo2,
+                    defaultValue = false,
+                    connectedOnly = false,
+                )
+                switchSetting(
+                    key = "hrv_all_day_monitoring_enabled",
+                    title = R.string.prefs_hrv_monitoring_title,
+                    summary = R.string.prefs_hrv_monitoring_description,
+                    icon = R.drawable.ic_show_chart,
+                    defaultValue = false,
+                    connectedOnly = false,
+                )
+                switchSetting(
+                    key = "continuous_skin_temperature_measurement",
+                    title = R.string.pref_continuous_skin_temperature_measurement_title,
+                    icon = R.drawable.ic_temperature,
+                    defaultValue = false,
+                    visibleWhen = { supportsContinuousTemperature(device) },
+                    connectedOnly = false,
+                )
             }
-            action(
-                key = "colmi_cycle_tracker_action",
-                title = R.string.colmi_cycle_tracker_title,
-                summary = R.string.colmi_cycle_tracker_summary,
-                icon = R.drawable.ic_calendar_today,
-                connectedOnly = false,
-            ) { context, _ ->
-                context.startActivity(Intent(context, ColmiMenstrualCycleActivity::class.java).putExtra(GBDevice.EXTRA_DEVICE, device))
-                true
+            category(
+                key = "colmi_health_cat_phone",
+                title = R.string.colmi_health_cat_phone,
+            ) {
+                info(
+                    key = "colmi_query_schedule_info",
+                    title = R.string.colmi_query_schedule_info_title,
+                    summary = R.string.colmi_query_schedule_info_summary,
+                    icon = R.drawable.ic_timer,
+                    connectedOnly = false,
+                )
+                list(
+                    key = ColmiSensorSchedulePrefs.PREF_QUERY_HR_MINUTES,
+                    title = R.string.colmi_query_hr_title,
+                    icon = R.drawable.ic_heartrate,
+                    defaultValue = "0",
+                    entriesRes = R.array.colmi_sensor_query_entries,
+                    entryValuesRes = R.array.colmi_sensor_query_values,
+                    connectedOnly = false,
+                )
+                list(
+                    key = ColmiSensorSchedulePrefs.PREF_QUERY_SPO2_MINUTES,
+                    title = R.string.colmi_query_spo2_title,
+                    icon = R.drawable.ic_spo2,
+                    defaultValue = "0",
+                    entriesRes = R.array.colmi_sensor_query_entries,
+                    entryValuesRes = R.array.colmi_sensor_query_values,
+                    connectedOnly = false,
+                )
+                list(
+                    key = ColmiSensorSchedulePrefs.PREF_QUERY_STRESS_MINUTES,
+                    title = R.string.colmi_query_stress_title,
+                    icon = R.drawable.ic_mood_bad,
+                    defaultValue = "0",
+                    entriesRes = R.array.colmi_sensor_query_entries,
+                    entryValuesRes = R.array.colmi_sensor_query_values,
+                    connectedOnly = false,
+                )
+                list(
+                    key = ColmiSensorSchedulePrefs.PREF_QUERY_HRV_MINUTES,
+                    title = R.string.colmi_query_hrv_title,
+                    icon = R.drawable.ic_show_chart,
+                    defaultValue = "0",
+                    entriesRes = R.array.colmi_sensor_query_entries,
+                    entryValuesRes = R.array.colmi_sensor_query_values,
+                    connectedOnly = false,
+                )
+                list(
+                    key = ColmiSensorSchedulePrefs.PREF_QUERY_TEMP_MINUTES,
+                    title = R.string.colmi_query_temp_title,
+                    icon = R.drawable.ic_temperature,
+                    defaultValue = "0",
+                    entriesRes = R.array.colmi_sensor_query_entries,
+                    entryValuesRes = R.array.colmi_sensor_query_values,
+                    connectedOnly = false,
+                )
             }
+            category(
+                key = "colmi_health_cat_ondemand",
+                title = R.string.colmi_health_cat_ondemand,
+            ) {
+                action(
+                    key = "colmi_measure_now_action",
+                    title = R.string.colmi_measure_now_title,
+                    summary = R.string.colmi_measure_now_summary,
+                    icon = R.drawable.ic_heartrate,
+                    connectedOnly = false,
+                ) { context, _ ->
+                    context.startActivity(Intent(context, ColmiMeasureNowActivity::class.java).putExtra(GBDevice.EXTRA_DEVICE, device))
+                    true
+                }
+            }
+        }
+        screen(
+            key = "colmi_alerts_screen",
+            title = R.string.colmi_alerts_screen_title,
+            summary = R.string.colmi_alerts_screen_summary,
+            icon = R.drawable.ic_notifications_active,
+        ) {
             info(
                 key = ColmiHealthAlertPrefs.PREF_ALERT_DISCLAIMER,
                 title = R.string.colmi_alert_disclaimer_title,

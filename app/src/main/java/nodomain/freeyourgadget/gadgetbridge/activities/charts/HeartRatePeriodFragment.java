@@ -267,7 +267,9 @@ public class HeartRatePeriodFragment extends AbstractChartFragment<HeartRatePeri
 
         final boolean showAverage = GBApplication.getPrefs().getBoolean("charts_show_average", true);
         final ChartSpec spec = HeartRateChartData.daySpec(
-                startTs, seconds, bpm, 60 * maxHRGapMinutes, data.average, showAverage, getTitle(), HEARTRATE_COLOR, Color.RED
+                startTs, seconds, bpm, 60 * maxHRGapMinutes, data.average, showAverage, getTitle(), HEARTRATE_COLOR, Color.RED,
+                (double) heartRateUtilsInstance.getMinHeartRate(),
+                (double) heartRateUtilsInstance.getMaxHeartRate()
         );
         final WorkoutValueFormatter formatter = new WorkoutValueFormatter();
         hrLineChart.setSelectionContent(x -> {
@@ -341,10 +343,13 @@ public class HeartRatePeriodFragment extends AbstractChartFragment<HeartRatePeri
                 getString(R.string.hr_maximum),
         };
         final int[] colors = {HEARTRATE_MIN_COLOR, HEARTRATE_RESTING_COLOR, HEARTRATE_AVERAGE_COLOR, HEARTRATE_MAX_COLOR};
+        final HeartRateUtils heartRateUtilsInstance = HeartRateUtils.getInstance();
         final ChartSpec spec = HeartRateChartData.periodSpec(
                 epochDays, minimum, resting, average, maximum,
                 supportsHeartRateRestingMeasurement(), GBApplication.getPrefs().getBoolean("charts_show_average", true),
-                labels, colors
+                labels, colors,
+                (double) heartRateUtilsInstance.getMinHeartRate(),
+                (double) heartRateUtilsInstance.getMaxHeartRate()
         );
 
         final WorkoutValueFormatter formatter = new WorkoutValueFormatter();

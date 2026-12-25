@@ -53,6 +53,7 @@ import com.google.android.material.snackbar.Snackbar
 import kotlinx.coroutines.launch
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import nodomain.freeyourgadget.gadgetbridge.R
+import nodomain.freeyourgadget.gadgetbridge.activities.charts.ColmiHealthRangesDialog
 import nodomain.freeyourgadget.gadgetbridge.activities.dashboard.DashboardCalendarActivity
 import nodomain.freeyourgadget.gadgetbridge.activities.dashboard.DashboardEditModeController
 import nodomain.freeyourgadget.gadgetbridge.activities.dashboard.DashboardEvent
@@ -221,6 +222,11 @@ class DashboardFragment : Fragment(), MenuProvider, HeaderShadePage, DashboardGr
 
     override fun onMenuItemSelected(menuItem: MenuItem): Boolean {
         return when (menuItem.itemId) {
+            R.id.dashboard_health_ranges -> {
+                ColmiHealthRangesDialog.show(requireContext())
+                true
+            }
+
             R.id.dashboard_show_calendar -> {
                 val intent = Intent(requireActivity(), DashboardCalendarActivity::class.java)
                 val date = viewModel.uiState.value.date

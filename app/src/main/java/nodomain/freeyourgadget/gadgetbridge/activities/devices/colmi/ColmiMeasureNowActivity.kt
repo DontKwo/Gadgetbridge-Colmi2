@@ -20,6 +20,7 @@ import com.google.android.material.progressindicator.LinearProgressIndicator
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.activities.AbstractGBActivity
+import nodomain.freeyourgadget.gadgetbridge.activities.charts.ColmiHealthRangesDialog
 import nodomain.freeyourgadget.gadgetbridge.devices.ColmiHeartRateSampleProvider
 import nodomain.freeyourgadget.gadgetbridge.devices.ColmiHrvValueSampleProvider
 import nodomain.freeyourgadget.gadgetbridge.devices.ColmiSpo2SampleProvider
@@ -270,9 +271,26 @@ class ColmiMeasureNowActivity : AbstractGBActivity() {
             textSize = 16f
             setPadding(0, (4 * dp).toInt(), 0, (4 * dp).toInt())
         }
-        savedReadingsText = TextView(this)
+        savedReadingsText = TextView(this).apply {
+            setPadding(0, 0, 0, gap)
+        }
         container.addView(historyTitle)
         container.addView(savedReadingsText)
+
+        val rangesBtn = MaterialButton(
+            this,
+            null,
+            com.google.android.material.R.attr.materialButtonOutlinedStyle
+        ).apply {
+            text = getString(R.string.colmi_health_ranges_menu)
+            minimumHeight = (48 * dp).toInt()
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+            setOnClickListener { ColmiHealthRangesDialog.show(this@ColmiMeasureNowActivity) }
+        }
+        container.addView(rangesBtn)
 
         setContentView(root)
         refreshSavedReadings()

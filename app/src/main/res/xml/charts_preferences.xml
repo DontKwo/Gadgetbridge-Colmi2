@@ -31,6 +31,23 @@
             app:useSimpleSummaryProvider="true" />
 
         <ListPreference
+            android:defaultValue="default"
+            android:entries="@array/colmi_chart_line_style_entries"
+            android:entryValues="@array/colmi_chart_line_style_values"
+            android:key="colmi_chart_line_style"
+            android:summary="%s"
+            android:title="@string/colmi_chart_line_style_title"
+            app:iconSpaceReserved="false" />
+
+        <SwitchPreferenceCompat
+            android:defaultValue="true"
+            android:key="colmi_chart_auto_zoom_y"
+            android:layout="@layout/preference_checkbox"
+            android:summary="@string/colmi_chart_auto_zoom_y_summary"
+            android:title="@string/colmi_chart_auto_zoom_y_title"
+            app:iconSpaceReserved="false" />
+
+        <ListPreference
             android:defaultValue="red"
             android:entries="@array/pref_chart_heartrate_color_entries"
             android:entryValues="@array/pref_chart_heartrate_color_values"

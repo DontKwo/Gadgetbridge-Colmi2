@@ -18,6 +18,7 @@ object HeartRateChartData {
      * [maxGapSeconds] apart, with an optional dashed [average] line.
      */
     @JvmStatic
+    @JvmOverloads
     fun daySpec(
         startTs: Long,
         sampleSeconds: LongArray,
@@ -28,6 +29,8 @@ object HeartRateChartData {
         label: String,
         color: Int,
         averageColor: Int,
+        yAxisMin: Double? = null,
+        yAxisMax: Double? = null,
     ): ChartSpec {
         val points = sampleSeconds.indices
             .filter { bpm[it] > 0 }
@@ -44,7 +47,7 @@ object HeartRateChartData {
                 minimum = startTs.toDouble(),
                 maximum = (startTs + SECONDS_PER_DAY).toDouble(),
             ),
-            yAxis = yAxis(points.map { it.y }),
+            yAxis = yAxis(points.map { it.y }, yAxisMin, yAxisMax),
             limitLines = if (showAverage && average > 0) {
                 listOf(LimitLineSpec(value = average.toDouble(), color = averageColor))
             } else {
@@ -58,6 +61,7 @@ object HeartRateChartData {
      * order.
      */
     @JvmStatic
+    @JvmOverloads
     fun periodSpec(
         epochDays: LongArray,
         minimum: IntArray,
@@ -68,6 +72,8 @@ object HeartRateChartData {
         showAverage: Boolean,
         labels: Array<String>,
         colors: IntArray,
+        yAxisMin: Double? = null,
+        yAxisMax: Double? = null,
     ): ChartSpec {
         fun line(key: String, index: Int, values: IntArray) = ChartSeries(
             key,
@@ -92,13 +98,17 @@ object HeartRateChartData {
                 minimum = epochDays.first().toDouble(),
                 maximum = epochDays.last().toDouble(),
             ),
-            yAxis = yAxis(series.flatMap { s -> s.points.map { it.y } }),
+            yAxis = yAxis(series.flatMap { s -> s.points.map { it.y } }, yAxisMin, yAxisMax),
         )
     }
 
-    private fun yAxis(values: List<Double>) = AxisSpec(
-        format = ChartValueFormat.INTEGER,
-        minimum = maxOf(0.0, values.min() - Y_PADDING),
-        maximum = values.max() + Y_PADDING,
-    )
+    private fun yAxis(values: List<Double>, yAxisMin: Double?, yAxisMax: Double?): AxisSpec {
+        val min = yAxisMin ?: maxOf(0.0, values.min() - Y_PADDING)
+        val max = yAxisMax ?: (values.max() + Y_PADDING)
+        return AxisSpec(
+            format = ChartValueFormat.INTEGER,
+            minimum = min,
+            maximum = maxOf(min + 5.0, max),
+        )
+    }
 }

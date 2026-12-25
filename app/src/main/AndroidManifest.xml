@@ -1509,12 +1509,6 @@
 
         <activity
             android:exported="false"
-            android:name=".activities.devices.colmi.ColmiMenstrualCycleActivity"
-            android:label="@string/colmi_cycle_tracker_title"
-            android:parentActivityName=".activities.ControlCenterv2" />
-
-        <activity
-            android:exported="false"
             android:name=".activities.devices.colmi.ColmiPacketInspectorActivity"
             android:label="@string/colmi_packet_inspector_title"
             android:parentActivityName=".activities.ControlCenterv2" />

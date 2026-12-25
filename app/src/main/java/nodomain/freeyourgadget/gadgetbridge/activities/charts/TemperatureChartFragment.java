@@ -18,6 +18,7 @@ package nodomain.freeyourgadget.gadgetbridge.activities.charts;
 
 import androidx.annotation.Nullable;
 
+import android.graphics.Color;
 import android.os.Bundle;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -98,8 +99,17 @@ public class TemperatureChartFragment extends AbstractChartFragment<TemperatureC
 
         // Using approximately the range of survivable body-temperatures (in Celsius), rounded to multiples of 5
         final boolean isMetric = temperatureUnit == TemperatureUnit.CELSIUS;
-        mTemperatureChart.getAxisLeft().setAxisMinimum((float) (isMetric ? 30f : TemperatureUtils.celsiusToFahrenheit(30d)));
-        mTemperatureChart.getAxisLeft().setAxisMaximum((float) (isMetric ? 45f : TemperatureUtils.celsiusToFahrenheit(45f)));
+        if (ColmiChartPrefs.isAutoZoomY(requireContext()) && temperatureData.getData().getDataSetCount() > 0 && temperatureData.getData().getEntryCount() > 0) {
+            float yMin = temperatureData.getData().getYMin();
+            float yMax = temperatureData.getData().getYMax();
+            float span = yMax - yMin;
+            float pad = span > 0f ? Math.max(0.4f, span * 0.12f) : 0.8f;
+            mTemperatureChart.getAxisLeft().setAxisMinimum(yMin - pad);
+            mTemperatureChart.getAxisLeft().setAxisMaximum(yMax + pad);
+        } else {
+            mTemperatureChart.getAxisLeft().setAxisMinimum((float) (isMetric ? 30f : TemperatureUtils.celsiusToFahrenheit(30d)));
+            mTemperatureChart.getAxisLeft().setAxisMaximum((float) (isMetric ? 45f : TemperatureUtils.celsiusToFahrenheit(45f)));
+        }
 
         mTemperatureChart.setData(temperatureData.getData());
     }
@@ -201,9 +211,26 @@ public class TemperatureChartFragment extends AbstractChartFragment<TemperatureC
 
             LineDataSet dataSet = new LineDataSet(entries, getString(R.string.menuitem_temperature));
             dataSet.setLineWidth(ChartDataBuilder.LINE_WIDTH_DP);
-            dataSet.setMode(LineDataSet.Mode.HORIZONTAL_BEZIER);
-            dataSet.setCubicIntensity(0.1f);
-            dataSet.setDrawCirclesEnabled(true);
+            final ColmiChartPrefs.LineStyle lineStyle = ColmiChartPrefs.getLineStyle(requireContext());
+            switch (lineStyle) {
+                case DOTS_ONLY:
+                    dataSet.setColor(Color.TRANSPARENT);
+                    dataSet.setDrawCirclesEnabled(true);
+                    break;
+                case LINEAR:
+                    dataSet.setMode(LineDataSet.Mode.LINEAR);
+                    dataSet.setDrawCirclesEnabled(true);
+                    break;
+                case POLYNOMIAL:
+                    dataSet.setMode(LineDataSet.Mode.CUBIC_BEZIER);
+                    dataSet.setDrawCirclesEnabled(true);
+                    break;
+                default:
+                    dataSet.setMode(LineDataSet.Mode.HORIZONTAL_BEZIER);
+                    dataSet.setCubicIntensity(0.1f);
+                    dataSet.setDrawCirclesEnabled(true);
+                    break;
+            }
             dataSet.setCircleRadius(5f);
             dataSet.setDrawCircleHoleEnabled(false);
             dataSet.setDrawValuesEnabled(true);

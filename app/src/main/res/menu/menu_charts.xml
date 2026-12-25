@@ -15,6 +15,18 @@
         app:iconTint="?attr/actionmenu_icon_color"
         app:showAsAction="ifRoom" />
     <item
+        android:id="@+id/charts_health_ranges"
+        android:icon="@drawable/ic_info"
+        android:title="@string/colmi_health_ranges_menu"
+        app:iconTint="?attr/actionmenu_icon_color"
+        app:showAsAction="ifRoom" />
+    <item
+        android:id="@+id/charts_display_style"
+        android:icon="@drawable/ic_tune"
+        android:title="@string/colmi_chart_display_menu"
+        app:iconTint="?attr/actionmenu_icon_color"
+        app:showAsAction="never" />
+    <item
         android:id="@+id/prefs_charts_menu"
         android:icon="@drawable/ic_settings"
         android:title="@string/pref_header_charts"

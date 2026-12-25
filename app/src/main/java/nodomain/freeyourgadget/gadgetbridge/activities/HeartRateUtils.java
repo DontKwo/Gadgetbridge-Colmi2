@@ -51,15 +51,28 @@ public class HeartRateUtils {
 
     public void updateCachedHeartRatePreferences(){
         Prefs prefs = GBApplication.getPrefs();
-        maxHeartRateValue = prefs.getInt(GBPrefs.CHART_MAX_HEART_RATE, MAX_HEART_RATE_VALUE);
-        minHeartRateValue = prefs.getInt(GBPrefs.CHART_MIN_HEART_RATE, MIN_HEART_RATE_VALUE);
+        if (prefs == null) {
+            maxHeartRateValue = MAX_HEART_RATE_VALUE;
+            minHeartRateValue = MIN_HEART_RATE_VALUE;
+            return;
+        }
+        int parsedMax = prefs.getInt(GBPrefs.CHART_MAX_HEART_RATE, MAX_HEART_RATE_VALUE);
+        int parsedMin = prefs.getInt(GBPrefs.CHART_MIN_HEART_RATE, MIN_HEART_RATE_VALUE);
+        if (parsedMin >= parsedMax) {
+            parsedMin = MIN_HEART_RATE_VALUE;
+            parsedMax = MAX_HEART_RATE_VALUE;
+        }
+        maxHeartRateValue = parsedMax;
+        minHeartRateValue = parsedMin;
     }
 
     public int getMaxHeartRate(){
+        updateCachedHeartRatePreferences();
         return maxHeartRateValue;
     }
 
     public int getMinHeartRate(){
+        updateCachedHeartRatePreferences();
         return minHeartRateValue;
     }
 

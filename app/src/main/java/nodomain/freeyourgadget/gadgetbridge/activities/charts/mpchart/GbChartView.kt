@@ -28,6 +28,7 @@ import com.github.mikephil.charting.components.YAxis.AxisDependency
 import com.github.mikephil.charting.formatter.IAxisValueFormatter
 import com.github.mikephil.charting.utils.Utils
 import nodomain.freeyourgadget.gadgetbridge.R
+import nodomain.freeyourgadget.gadgetbridge.activities.charts.ColmiChartPrefs
 import nodomain.freeyourgadget.gadgetbridge.activities.charts.spec.AxisSide
 import nodomain.freeyourgadget.gadgetbridge.activities.charts.spec.AxisSpec
 import nodomain.freeyourgadget.gadgetbridge.activities.charts.spec.ChartSpec
@@ -89,6 +90,8 @@ class GbChartView @JvmOverloads constructor(
     private var barLayout: BarLayout? = null
     private var selection: ChartSelection? = null
     private var targets = DoubleArray(0)
+    private var lastAutoZoomMinX = Double.NaN
+    private var lastAutoZoomMaxX = Double.NaN
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
     private var scrubStartX = 0f
     private var scrubStartY = 0f
@@ -152,17 +155,23 @@ class GbChartView @JvmOverloads constructor(
             showMessage(context.getString(R.string.no_data))
             return
         }
-        this.spec = spec
-        xOrigin = ChartDataBuilder.xOrigin(spec)
-        targets = ChartSlots.targets(spec)
+        val styledSpec = ColmiChartPrefs.applyLineStyle(spec, ColmiChartPrefs.getLineStyle(context))
+        this.spec = styledSpec
+        lastAutoZoomMinX = Double.NaN
+        lastAutoZoomMaxX = Double.NaN
+        xOrigin = ChartDataBuilder.xOrigin(styledSpec)
+        targets = ChartSlots.targets(styledSpec)
         clearSelection()
-        configureXAxis(spec.xAxis)
-        configureYAxis(axisLeft, spec.yAxis)
-        configureYAxis(axisRight, spec.endYAxis)
-        configureLimitLines(spec)
-        barLayout = barLayoutFor(spec, 0f)
-        data = ChartDataBuilder.build(spec, barLayout!!, BAR_CORNER_DP, xOrigin)
-        updateBarLayout(spec)
+        configureXAxis(styledSpec.xAxis)
+        configureYAxis(axisLeft, styledSpec.yAxis)
+        configureYAxis(axisRight, styledSpec.endYAxis)
+        if (ColmiChartPrefs.isAutoZoomY(context)) {
+            applyAutoZoomBounds(styledSpec, styledSpec.xAxis.minimum, styledSpec.xAxis.maximum, notify = false)
+        }
+        configureLimitLines(styledSpec)
+        barLayout = barLayoutFor(styledSpec, 0f)
+        data = ChartDataBuilder.build(styledSpec, barLayout!!, BAR_CORNER_DP, xOrigin)
+        updateBarLayout(styledSpec)
         accessibility.invalidateRoot()
     }
 
@@ -440,6 +449,15 @@ class GbChartView @JvmOverloads constructor(
         if (spec != null) {
             timeLabelsFor(spec.xAxis)?.let { labels -> xAxisLabels.values = labels.map { it - xOrigin } }
             updateDayLabels(spec.xAxis)
+            if (ColmiChartPrefs.isAutoZoomY(context) && data != null && viewPortHandler.contentWidth > 0f) {
+                val visMin = floor(lowestVisibleX + xOrigin)
+                val visMax = ceil(highestVisibleX + xOrigin)
+                if (visMin != lastAutoZoomMinX || visMax != lastAutoZoomMaxX) {
+                    lastAutoZoomMinX = visMin
+                    lastAutoZoomMaxX = visMax
+                    applyAutoZoomBounds(spec, visMin, visMax, notify = true)
+                }
+            }
         }
         layoutMarkerLabels()
         super.onDraw(canvas)
@@ -565,6 +583,27 @@ class GbChartView @JvmOverloads constructor(
                     )
                 }
             })
+        }
+    }
+
+    private fun applyAutoZoomBounds(spec: ChartSpec, minX: Double?, maxX: Double?, notify: Boolean) {
+        var changed = false
+        ColmiChartPrefs.computeVisibleYBounds(spec, AxisSide.START, minX, maxX)?.let { (lo, hi) ->
+            if (abs(axisLeft.axisMinimum - lo.toFloat()) > 1e-3f || abs(axisLeft.axisMaximum - hi.toFloat()) > 1e-3f) {
+                axisLeft.axisMinimum = lo.toFloat()
+                axisLeft.axisMaximum = hi.toFloat()
+                changed = true
+            }
+        }
+        ColmiChartPrefs.computeVisibleYBounds(spec, AxisSide.END, minX, maxX)?.let { (lo, hi) ->
+            if (axisRight.isEnabled && (abs(axisRight.axisMinimum - lo.toFloat()) > 1e-3f || abs(axisRight.axisMaximum - hi.toFloat()) > 1e-3f)) {
+                axisRight.axisMinimum = lo.toFloat()
+                axisRight.axisMaximum = hi.toFloat()
+                changed = true
+            }
+        }
+        if (changed && notify && data != null) {
+            notifyDataSetChanged()
         }
     }
 

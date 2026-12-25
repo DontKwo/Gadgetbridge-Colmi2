@@ -26,10 +26,12 @@ import androidx.preference.PreferenceFragmentCompat;
 
 import com.mobeta.android.dslv.DragSortListPreference;
 
+import nodomain.freeyourgadget.gadgetbridge.GBApplication;
 import nodomain.freeyourgadget.gadgetbridge.R;
 import nodomain.freeyourgadget.gadgetbridge.activities.AboutUserPreferencesActivity;
 import nodomain.freeyourgadget.gadgetbridge.activities.AbstractPreferenceFragment;
 import nodomain.freeyourgadget.gadgetbridge.activities.AbstractSettingsActivityV2;
+import nodomain.freeyourgadget.gadgetbridge.activities.HeartRateUtils;
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice;
 import nodomain.freeyourgadget.gadgetbridge.util.GBPrefs;
 
@@ -83,6 +85,8 @@ public class ChartsPreferencesActivity extends AbstractSettingsActivityV2 {
 
             setInputTypeFor(GBPrefs.CHART_MAX_HEART_RATE, InputType.TYPE_CLASS_NUMBER);
             setInputTypeFor(GBPrefs.CHART_MIN_HEART_RATE, InputType.TYPE_CLASS_NUMBER);
+            bindHeartRatePrefRefresh(GBPrefs.CHART_MAX_HEART_RATE);
+            bindHeartRatePrefRefresh(GBPrefs.CHART_MIN_HEART_RATE);
             setInputTypeFor("chart_sleep_lines_limit", InputType.TYPE_CLASS_NUMBER);
             setInputTypeFor("chart_list_min_session_length", InputType.TYPE_CLASS_NUMBER);
             setInputTypeFor("chart_list_max_idle_phase_length", InputType.TYPE_CLASS_NUMBER);
@@ -97,6 +101,20 @@ public class ChartsPreferencesActivity extends AbstractSettingsActivityV2 {
                     return true;
                 });
             }
+        }
+
+        private void bindHeartRatePrefRefresh(final String key) {
+            final Preference pref = findPreference(key);
+            if (pref == null) {
+                return;
+            }
+            pref.setOnPreferenceChangeListener((preference, newValue) -> {
+                preference.getPreferenceManager().getSharedPreferences().edit()
+                        .putString(key, String.valueOf(newValue))
+                        .apply();
+                HeartRateUtils.getInstance().updateCachedHeartRatePreferences();
+                return true;
+            });
         }
     }
 }

@@ -18,15 +18,29 @@
     <string name="colmi_measure_all_button">Measure all (HR, SpO2, Stress, HRV)</string>
     <string name="colmi_sync_temp_button">Fetch Skin Temperature Log (0x25)</string>
     <string name="colmi_measure_timeout">Timed out waiting for %1$s measurement</string>
-    <string name="colmi_query_schedule_info_title">Auto-query frequencies (while connected)</string>
-    <string name="colmi_query_schedule_info_summary">Ring firmware only supports an on-ring interval for Heart Rate; SpO2, Stress, HRV, and Temperature are on/off on the ring. Set per-sensor phone query intervals below to automatically measure and log each metric at your chosen rate.</string>
-    <string name="colmi_query_hr_title">Auto-query Heart Rate frequency</string>
-    <string name="colmi_query_spo2_title">Auto-query SpO2 frequency</string>
-    <string name="colmi_query_stress_title">Auto-query Stress frequency</string>
-    <string name="colmi_query_hrv_title">Auto-query HRV frequency</string>
-    <string name="colmi_query_temp_title">Auto-sync Skin Temperature frequency</string>
-    <string name="colmi_cycle_tracker_title">Cycle &amp; period tracker</string>
-    <string name="colmi_cycle_tracker_summary">Local calendar predictions + optional 0x2B reminder sync</string>
+    <string name="colmi_health_cat_ring">On-ring automatic logging (stored in ring memory)</string>
+    <string name="colmi_health_cat_phone">Extra phone-triggered checks (only while connected)</string>
+    <string name="colmi_health_cat_ondemand">On-demand &amp; live readings</string>
+    <string name="colmi_query_schedule_info_title">When to use extra phone checks</string>
+    <string name="colmi_query_schedule_info_summary">Use the toggles above for battery-friendly background logging saved on the ring (Heart Rate every 5–60 min, SpO2/HRV hourly, Temp ~30 min). Set intervals below only if you want your phone to actively request extra 0x69 measurements (or 0x25 temp downloads) while Bluetooth stays connected.</string>
+    <string name="colmi_query_hr_title">Extra phone HR check interval</string>
+    <string name="colmi_query_spo2_title">Extra phone SpO2 check interval</string>
+    <string name="colmi_query_stress_title">Extra phone Stress check interval</string>
+    <string name="colmi_query_hrv_title">Extra phone HRV check interval</string>
+    <string name="colmi_query_temp_title">Extra temperature log sync interval</string>
+    <string name="colmi_alerts_screen_title">Health alerts</string>
+    <string name="colmi_alerts_screen_summary">Post-sync high/low HR, low SpO2, skin temperature &amp; quiet hours</string>
+    <string name="colmi_chart_line_style_title">Chart points &amp; trend interpolation</string>
+    <string name="colmi_chart_style_default">Chart default</string>
+    <string name="colmi_chart_style_dots">Single dots only (unconnected)</string>
+    <string name="colmi_chart_style_linear">Connected dots (linear segments)</string>
+    <string name="colmi_chart_style_polynomial">Connected dots (polynomial curve)</string>
+    <string name="colmi_chart_auto_zoom_y_title">Auto-zoom Y-axis to visible data</string>
+    <string name="colmi_chart_auto_zoom_y_summary">Tightly fit the vertical scale to the min and max of currently shown readings without clipping</string>
+    <string name="colmi_chart_display_menu">Chart display &amp; zoom</string>
+    <string name="colmi_chart_auto_zoom_turn_on">Turn Auto-Zoom ON</string>
+    <string name="colmi_chart_auto_zoom_turn_off">Turn Auto-Zoom OFF</string>
+    <string name="colmi_health_ranges_menu">Healthy human ranges</string>
 
     <string name="colmi_packet_inspector_title">BLE packet inspector</string>
     <string name="colmi_packet_inspector_summary">Live log of TX/RX/READ packets, decoded fields, and unknown frames</string>
@@ -122,5 +136,17 @@
         <item>120</item>
         <item>240</item>
         <item>360</item>
+    </string-array>
+    <string-array name="colmi_chart_line_style_entries">
+        <item>@string/colmi_chart_style_default</item>
+        <item>@string/colmi_chart_style_dots</item>
+        <item>@string/colmi_chart_style_linear</item>
+        <item>@string/colmi_chart_style_polynomial</item>
+    </string-array>
+    <string-array name="colmi_chart_line_style_values" translatable="false">
+        <item>default</item>
+        <item>dots</item>
+        <item>linear</item>
+        <item>polynomial</item>
     </string-array>
 </resources>

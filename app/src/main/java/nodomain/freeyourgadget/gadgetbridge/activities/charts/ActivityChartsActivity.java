@@ -396,6 +396,16 @@ public class ActivityChartsActivity extends AbstractGBActivity implements Charts
         } else if (itemId == R.id.charts_set_date) {
             showDatePicker();
             return true;
+        } else if (itemId == R.id.charts_health_ranges) {
+            final int pos = viewPager != null ? viewPager.getCurrentItem() : -1;
+            final String activeChart = (enabledTabsList != null && pos >= 0 && pos < enabledTabsList.size())
+                    ? enabledTabsList.get(pos)
+                    : null;
+            ColmiHealthRangesDialog.show(this, ColmiHealthRanges.topicFromChartName(activeChart));
+            return true;
+        } else if (itemId == R.id.charts_display_style) {
+            showChartDisplayDialog();
+            return true;
         } else if (itemId == R.id.prefs_charts_menu) {
             final Intent settingsIntent = new Intent(this, ChartsPreferencesActivity.class);
             settingsIntent.putExtra(GBDevice.EXTRA_DEVICE, getDevice());
@@ -404,6 +414,39 @@ public class ActivityChartsActivity extends AbstractGBActivity implements Charts
         }
 
         return super.onOptionsItemSelected(item);
+    }
+
+    private void showChartDisplayDialog() {
+        final ColmiChartPrefs.LineStyle[] styles = ColmiChartPrefs.LineStyle.values();
+        final String[] labels = new String[]{
+                getString(R.string.colmi_chart_style_default),
+                getString(R.string.colmi_chart_style_dots),
+                getString(R.string.colmi_chart_style_linear),
+                getString(R.string.colmi_chart_style_polynomial)
+        };
+        final ColmiChartPrefs.LineStyle currentStyle = ColmiChartPrefs.getLineStyle(this);
+        int checkedIndex = 0;
+        for (int i = 0; i < styles.length; i++) {
+            if (styles[i] == currentStyle) {
+                checkedIndex = i;
+                break;
+            }
+        }
+        final int[] selected = new int[]{checkedIndex};
+        final boolean autoZoom = ColmiChartPrefs.isAutoZoomY(this);
+        new com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.colmi_chart_display_menu)
+                .setSingleChoiceItems(labels, checkedIndex, (dialog, which) -> selected[0] = which)
+                .setNeutralButton(autoZoom ? R.string.colmi_chart_auto_zoom_turn_off : R.string.colmi_chart_auto_zoom_turn_on, (dialog, which) -> {
+                    ColmiChartPrefs.setAutoZoomY(!autoZoom);
+                    recreate();
+                })
+                .setPositiveButton(android.R.string.ok, (dialog, which) -> {
+                    ColmiChartPrefs.setLineStyle(styles[selected[0]]);
+                    recreate();
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
     }
 
     private void showDatePicker() {
