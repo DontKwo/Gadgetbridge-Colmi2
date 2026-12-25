@@ -181,7 +181,7 @@ class ColmiGestureActivity : AbstractGBActivity() {
             null,
             com.google.android.material.R.attr.materialButtonOutlinedStyle,
         ).apply {
-            text = "Test Configured Action Now (${ColmiGesturePrefs.getAction(device)})"
+            text = "Test Configured Action Now (${formatActionLabel(ColmiGesturePrefs.getAction(device))})"
             minimumHeight = (48 * dp).toInt()
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -298,6 +298,17 @@ class ColmiGestureActivity : AbstractGBActivity() {
             "State: LISTENING (Dry-run: 2 flicks to Arm, 1 flick to Trigger)"
         } else {
             "State: IDLE (0xA1 stopped)"
+        }
+    }
+
+    private fun formatActionLabel(action: String): String {
+        return when (action) {
+            ColmiGesturePrefs.ACTION_MEDIA_PLAY_PAUSE -> "Media: Play / Pause"
+            ColmiGesturePrefs.ACTION_MEDIA_NEXT -> "Media: Next track"
+            ColmiGesturePrefs.ACTION_MEDIA_PREVIOUS -> "Media: Previous track"
+            ColmiGesturePrefs.ACTION_CUSTOM_BROADCAST -> "Custom broadcast"
+            ColmiGesturePrefs.ACTION_NONE -> "Disabled"
+            else -> action
         }
     }
 

@@ -22,6 +22,8 @@ import androidx.core.graphics.ColorUtils
 import androidx.core.view.ViewCompat
 import androidx.core.widget.NestedScrollView
 import com.github.mikephil.charting.charts.CombinedChart
+import com.github.mikephil.charting.components.Legend
+import com.github.mikephil.charting.components.LegendEntry
 import com.github.mikephil.charting.components.LimitLine
 import com.github.mikephil.charting.components.XAxis.XAxisPosition
 import com.github.mikephil.charting.components.YAxis
@@ -120,6 +122,8 @@ class GbChartView @JvmOverloads constructor(
     private var lastAutoZoomMaxX = Double.NaN
     private var overlayGeneration = 0
     private var overlayActive = false
+    private var lastBaseSelector: ((Double) -> ChartSelection)? = null
+    private var lastWrappedSelector: ((Double) -> ChartSelection)? = null
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
     private var scrubStartX = 0f
     private var scrubStartY = 0f
@@ -189,8 +193,13 @@ class GbChartView @JvmOverloads constructor(
             showMessage(context.getString(R.string.no_data))
             return
         }
-        val baseSelector = selectionContent
+        val rawSelector = selectionContent
+        val baseSelector = if (rawSelector === lastWrappedSelector) lastBaseSelector else rawSelector
+        lastBaseSelector = baseSelector
+        lastWrappedSelector = null
+        selectionContent = baseSelector
         overlayActive = false
+        legend.resetCustom()
         legend.isEnabled = false
         axisRight.textColor = theme.textColor
         applySpecToChart(spec)
@@ -214,12 +223,32 @@ class GbChartView @JvmOverloads constructor(
                 val merged = ColmiChartOverlay.buildOverlaySpec(spec, overlayData)
                 if (merged.endYAxis != null) {
                     overlayActive = true
-                    selectionContent = ColmiChartOverlay.wrapSelection(baseSelector, overlayData)
+                    val wrapped = ColmiChartOverlay.wrapSelection(baseSelector, overlayData)
+                    lastWrappedSelector = wrapped
+                    selectionContent = wrapped
                     applySpecToChart(merged)
                     axisRight.textColor = overlayData.color
                     legend.isEnabled = true
                     legend.textColor = theme.textColor
                     legend.isWordWrapEnabled = true
+                    val customEntries = merged.series
+                        .filter { it.label.isNotBlank() }
+                        .distinctBy { it.label }
+                        .map { series ->
+                            LegendEntry().apply {
+                                label = series.label
+                                form = Legend.LegendForm.SQUARE
+                                formSize = 8f
+                                formColor = when (val st = series.style) {
+                                    is SeriesStyle.Line -> st.color
+                                    is SeriesStyle.Column -> st.color
+                                    is SeriesStyle.Range -> st.color
+                                    is SeriesStyle.Span -> st.color
+                                    is SeriesStyle.Stages -> theme.textColor
+                                }
+                            }
+                        }
+                    legend.entries = customEntries
                     notifyDataSetChanged()
                     invalidate()
                 }

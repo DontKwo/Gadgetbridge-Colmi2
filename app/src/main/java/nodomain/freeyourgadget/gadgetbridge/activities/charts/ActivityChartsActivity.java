@@ -471,11 +471,13 @@ public class ActivityChartsActivity extends AbstractGBActivity implements Charts
                 .setSingleChoiceItems(labels, checkedIndex, (dialog, which) -> selected[0] = which)
                 .setNeutralButton(autoZoom ? R.string.colmi_chart_auto_zoom_turn_off : R.string.colmi_chart_auto_zoom_turn_on, (dialog, which) -> {
                     ColmiChartPrefs.setAutoZoomY(!autoZoom);
-                    recreate();
+                    invalidateOptionsMenu();
+                    LocalBroadcastManager.getInstance(this).sendBroadcast(new Intent(REFRESH));
                 })
                 .setPositiveButton(android.R.string.ok, (dialog, which) -> {
                     ColmiChartPrefs.setLineStyle(styles[selected[0]]);
-                    recreate();
+                    invalidateOptionsMenu();
+                    LocalBroadcastManager.getInstance(this).sendBroadcast(new Intent(REFRESH));
                 })
                 .setNegativeButton(android.R.string.cancel, null)
                 .show();
@@ -498,7 +500,7 @@ public class ActivityChartsActivity extends AbstractGBActivity implements Charts
                     ColmiChartPrefs.setOverlayMetric(metrics[which]);
                     dialog.dismiss();
                     invalidateOptionsMenu();
-                    recreate();
+                    LocalBroadcastManager.getInstance(this).sendBroadcast(new Intent(REFRESH));
                 })
                 .setNegativeButton(android.R.string.cancel, null)
                 .show();

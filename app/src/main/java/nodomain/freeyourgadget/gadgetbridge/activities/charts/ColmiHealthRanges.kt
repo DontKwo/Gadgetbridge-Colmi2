@@ -136,10 +136,10 @@ object ColmiHealthRanges {
     fun sleepHoursRange(ageYears: Int): String {
         val (lo, hi) = sleepHoursNumericRange(ageYears)
         return when {
-            ageYears < 13 -> "${lo.toInt()}–${hi.toInt()} hrs / night (school-age)"
-            ageYears < 18 -> "${lo.toInt()}–${hi.toInt()} hrs / night (teens)"
-            ageYears < 65 -> "${lo.toInt()}–${hi.toInt()} hrs / night (adults 18–64)"
-            else -> "${lo.toInt()}–${hi.toInt()} hrs / night (adults 65+)"
+            ageYears < 13 -> "${lo.toInt()}-${hi.toInt()} hrs / night (school-age)"
+            ageYears < 18 -> "${lo.toInt()}-${hi.toInt()} hrs / night (teens)"
+            ageYears < 65 -> "${lo.toInt()}-${hi.toInt()} hrs / night (adults 18-64)"
+            else -> "${lo.toInt()}-${hi.toInt()} hrs / night (adults 65+)"
         }
     }
 
@@ -167,18 +167,18 @@ object ColmiHealthRanges {
 
         val isF = profile.temperatureUnit == TemperatureUnit.FAHRENHEIT
         val tempRange = if (isF) {
-            "87.8–97.7 °F (finger skin)"
+            "87.8-97.7 °F (finger skin)"
         } else {
-            "31.0–36.5 °C (finger skin)"
+            "31.0-36.5 °C (finger skin)"
         }
 
         val all = listOf(
             RangeCard(
                 topic = MetricTopic.HEART_RATE,
                 title = "Heart Rate",
-                healthyRange = "60–100 bpm resting · Est. max ~$maxHr bpm (age ${profile.ageYears})",
-                guidance = "Moderate exercise zone ~$modLow–$modHigh bpm; well-trained athletes can rest at 40–60 bpm.",
-                refMin = 50.0,
+                healthyRange = "60-100 bpm resting · Est. max ~$maxHr bpm (age ${profile.ageYears})",
+                guidance = "Moderate exercise zone ~$modLow-$modHigh bpm; well-trained athletes can rest at 40-60 bpm.",
+                refMin = 60.0,
                 refMax = 100.0,
                 scaleMin = 35.0,
                 scaleMax = 150.0,
@@ -187,8 +187,8 @@ object ColmiHealthRanges {
             RangeCard(
                 topic = MetricTopic.SPO2,
                 title = "Blood Oxygen (SpO2)",
-                healthyRange = "95%–100%",
-                guidance = "90–94% may reflect cold fingers or loose fit; persistent <90% warrants attention.",
+                healthyRange = "95%-100%",
+                guidance = "90-94% may reflect cold fingers or loose fit; persistent <90% warrants attention.",
                 refMin = 95.0,
                 refMax = 100.0,
                 scaleMin = 84.0,
@@ -199,7 +199,7 @@ object ColmiHealthRanges {
                 topic = MetricTopic.TEMPERATURE,
                 title = "Skin Temperature",
                 healthyRange = tempRange,
-                guidance = "Finger skin temp naturally runs 1–3 °C below oral core temp and shifts with room warmth.",
+                guidance = "Finger skin temp naturally runs 1-3 °C below oral core temp and shifts with room warmth.",
                 refMin = if (isF) 87.8 else 31.0,
                 refMax = if (isF) 97.7 else 36.5,
                 scaleMin = if (isF) 82.0 else 28.0,
@@ -209,7 +209,7 @@ object ColmiHealthRanges {
             RangeCard(
                 topic = MetricTopic.HRV,
                 title = "HRV (RMSSD)",
-                healthyRange = "${hrvRange.first}–${hrvRange.last} ms (age ${profile.ageYears})",
+                healthyRange = "${hrvRange.first}-${hrvRange.last} ms (age ${profile.ageYears})",
                 guidance = "Higher overnight HRV generally tracks better recovery; compare against your own 7-day trend.",
                 refMin = hrvRange.first.toDouble(),
                 refMax = hrvRange.last.toDouble(),
@@ -220,7 +220,7 @@ object ColmiHealthRanges {
             RangeCard(
                 topic = MetricTopic.STRESS,
                 title = "Stress Index",
-                healthyRange = "1–59 relaxed / normal (60+ elevated)",
+                healthyRange = "1-59 relaxed / normal (60+ elevated)",
                 guidance = "Short spikes after movement or caffeine are normal; aim for low baseline during rest.",
                 refMin = 1.0,
                 refMax = 59.0,
@@ -232,7 +232,7 @@ object ColmiHealthRanges {
                 topic = MetricTopic.SLEEP,
                 title = "Sleep Duration",
                 healthyRange = sleepRange,
-                guidance = "Adults typically benefit from ~13–23% deep sleep and ~20–25% REM sleep.",
+                guidance = "Adults typically benefit from ~13-23% deep sleep and ~20-25% REM sleep.",
                 refMin = sleepLo,
                 refMax = sleepHi,
                 scaleMin = 4.0,
@@ -242,8 +242,8 @@ object ColmiHealthRanges {
             RangeCard(
                 topic = MetricTopic.STEPS,
                 title = "Daily Steps",
-                healthyRange = "7,000–10,000+ steps / day",
-                guidance = "Sustained 7,000–9,000+ daily steps strongly supports cardiovascular health.",
+                healthyRange = "7,000-10,000+ steps / day",
+                guidance = "Sustained 7,000-9,000+ daily steps strongly supports cardiovascular health.",
                 refMin = 7000.0,
                 refMax = 12000.0,
                 scaleMin = 0.0,
