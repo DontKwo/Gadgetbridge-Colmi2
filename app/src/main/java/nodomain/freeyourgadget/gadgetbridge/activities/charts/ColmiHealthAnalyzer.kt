@@ -213,8 +213,8 @@ object ColmiHealthAnalyzer {
             } else ""
             val tone = if (avgSteps >= stepsGoal * 0.75) ColmiHealthRanges.StatusTone.IN_RANGE else ColmiHealthRanges.StatusTone.ATTENTION
             stats.add(StatRow("Steps", "${avgSteps.roundToInt()} / day", "$pctGoal% of $stepsGoal goal$deltaStr", tone))
-            if (avgSteps < stepsGoal * 0.6) {
-                suggestions.add("Daily step average (${avgSteps.roundToInt()}) is below your $stepsGoal target; short 10-15 min walks can bridge the gap.")
+            if (avgSteps < stepsGoal * 0.75) {
+                suggestions.add("Daily step average (${avgSteps.roundToInt()}, $pctGoal% of your $stepsGoal target); adding 10-15 min walks can bridge the gap.")
             }
         }
 
@@ -248,6 +248,7 @@ object ColmiHealthAnalyzer {
             stats.add(StatRow("Heart Rate", "${avgHr.roundToInt()} bpm avg", "Healthy rest 60-100 bpm$rhrDelta", tone))
             if (longAvgResting != null && rhr - longAvgResting >= 7.0) {
                 anomalies.add("Resting HR averaged ${rhr.roundToInt()} bpm, which is +${(rhr - longAvgResting).roundToInt()} bpm above your long-term baseline.")
+                suggestions.add("Resting HR is +${(rhr - longAvgResting).roundToInt()} bpm above your baseline; prioritize sleep, hydration, and lighter exertion until it settles.")
             }
         }
 
@@ -256,6 +257,7 @@ object ColmiHealthAnalyzer {
             stats.add(StatRow("Blood Oxygen", "${avgSpo2.roundToInt()}% avg", "Min ${minSpo2 ?: avgSpo2.roundToInt()}% (typical 95-100%)", tone))
             if (minSpo2 != null && minSpo2 < 90) {
                 anomalies.add("SpO2 dipped to $minSpo2% (verify snug ring fit if this was a single noisy sample).")
+                suggestions.add("Check ring snugness and warm cold fingers before sleep if SpO2 dipped below 90%.")
             }
         }
 
@@ -271,7 +273,9 @@ object ColmiHealthAnalyzer {
             val tone = if (deltaC == null || abs(deltaC) < 1.0) ColmiHealthRanges.StatusTone.IN_RANGE else ColmiHealthRanges.StatusTone.ATTENTION
             stats.add(StatRow("Skin Temp", String.format(Locale.US, "%.1f%s", disp, unit), "Peripheral ring skin temp$deltaStr", tone))
             if (deltaC != null && abs(deltaC) >= 0.8) {
-                anomalies.add(String.format(Locale.US, "Skin temperature shifted %+.1f°C relative to your long-term baseline.", deltaC))
+                val dDisp = if (isF) deltaC * 9.0 / 5.0 else deltaC
+                anomalies.add(String.format(Locale.US, "Skin temperature shifted %+.1f%s relative to your long-term baseline.", dDisp, unit))
+                suggestions.add("Note ambient room temperature or early signs of illness/recovery when skin temperature shifts persistently.")
             }
         }
 
@@ -311,7 +315,11 @@ object ColmiHealthAnalyzer {
         if (avgSleep != null) summaryParts.add("Sleep averaged ${formatHours(avgSleep)}.")
         if (avgHr != null) summaryParts.add("Heart rate averaged ${avgHr.roundToInt()} bpm.")
         if (suggestions.isEmpty()) {
-            suggestions.add("Metrics are within expected ranges; keep consistent sleep and movement timing (not medical advice).")
+            if (anomalies.isEmpty() && attentionCount == 0) {
+                suggestions.add("Metrics are within expected ranges; keep consistent sleep and movement timing (not medical advice).")
+            } else {
+                suggestions.add("Monitor flagged metrics over the next few syncs while maintaining steady sleep and hydration (not medical advice).")
+            }
         }
 
         return HealthReport(

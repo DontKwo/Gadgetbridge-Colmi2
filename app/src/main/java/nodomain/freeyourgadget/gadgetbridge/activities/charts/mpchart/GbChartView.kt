@@ -190,6 +190,7 @@ class GbChartView @JvmOverloads constructor(
         if (spec.isEmpty) {
             overlayActive = false
             legend.isEnabled = false
+            extraBottomOffset = 0f
             showMessage(context.getString(R.string.no_data))
             return
         }
@@ -201,6 +202,7 @@ class GbChartView @JvmOverloads constructor(
         overlayActive = false
         legend.resetCustom()
         legend.isEnabled = false
+        extraBottomOffset = 0f
         axisRight.textColor = theme.textColor
         applySpecToChart(spec)
 
@@ -235,6 +237,8 @@ class GbChartView @JvmOverloads constructor(
                     legend.isEnabled = true
                     legend.textColor = theme.textColor
                     legend.isWordWrapEnabled = true
+                    legend.yOffset = 4f
+                    extraBottomOffset = 6f
                     val customEntries = merged.series
                         .filter { it.label.isNotBlank() }
                         .distinctBy { it.label }

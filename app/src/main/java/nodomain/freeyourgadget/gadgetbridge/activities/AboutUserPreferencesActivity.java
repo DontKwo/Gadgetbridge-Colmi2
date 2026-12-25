@@ -79,7 +79,23 @@ public class AboutUserPreferencesActivity extends AbstractSettingsActivityV2 {
                 ((XDatePreference) dobPref).setMonthYearOnly(true);
             }
 
-            addPreferenceHandlerFor(ColmiPersonalMetrics.PREF_ABOUT_USE_IMPERIAL, false, false);
+            final Preference imperialPref = findPreference(ColmiPersonalMetrics.PREF_ABOUT_USE_IMPERIAL);
+            if (imperialPref != null) {
+                imperialPref.setOnPreferenceChangeListener((preference, newVal) -> {
+                    final boolean imperial = Boolean.TRUE.equals(newVal);
+                    GBApplication.getPrefs().getPreferences().edit()
+                            .putString(SettingsActivity.PREF_UNIT_DISTANCE, imperial ? "imperial" : "metric")
+                            .putString(SettingsActivity.PREF_UNIT_TEMPERATURE, imperial ? "fahrenheit" : "celsius")
+                            .putString(SettingsActivity.PREF_UNIT_WEIGHT, imperial ? "pound" : "kilogram")
+                            .apply();
+                    final Intent refreshIntent = new Intent(DeviceManager.ACTION_REFRESH_DEVICELIST);
+                    LocalBroadcastManager.getInstance(requireActivity().getApplicationContext()).sendBroadcast(refreshIntent);
+                    if (getView() != null) {
+                        getView().post(this::refreshAboutSummariesAndRanges);
+                    }
+                    return true;
+                });
+            }
             addPreferenceHandlerFor(PREF_USER_NAME, true, false);
             addPreferenceHandlerFor(PREF_USER_DATE_OF_BIRTH, true, false);
             addPreferenceHandlerFor(PREF_USER_GENDER, true, false);

@@ -234,7 +234,9 @@ public class GBPrefs extends Prefs {
 
     public TemperatureUnit getTemperatureUnit() {
         try {
-            return TemperatureUnit.valueOf(getString(SettingsActivity.PREF_UNIT_TEMPERATURE, "celsius").toUpperCase(Locale.ROOT));
+            final String fallback = getBoolean(nodomain.freeyourgadget.gadgetbridge.model.ColmiPersonalMetrics.PREF_ABOUT_USE_IMPERIAL, true)
+                    ? "fahrenheit" : "celsius";
+            return TemperatureUnit.valueOf(getString(SettingsActivity.PREF_UNIT_TEMPERATURE, fallback).toUpperCase(Locale.ROOT));
         } catch (final Exception e) {
             LOG.error("Error reading temperature unit preference", e);
         }
@@ -243,7 +245,9 @@ public class GBPrefs extends Prefs {
 
     public WeightUnit getWeightUnit() {
         try {
-            return WeightUnit.valueOf(getString(SettingsActivity.PREF_UNIT_WEIGHT, "kilogram").toUpperCase(Locale.ROOT));
+            final String fallback = getBoolean(nodomain.freeyourgadget.gadgetbridge.model.ColmiPersonalMetrics.PREF_ABOUT_USE_IMPERIAL, true)
+                    ? "pound" : "kilogram";
+            return WeightUnit.valueOf(getString(SettingsActivity.PREF_UNIT_WEIGHT, fallback).toUpperCase(Locale.ROOT));
         } catch (final Exception e) {
             LOG.error("Error reading weight unit preference", e);
         }
@@ -252,7 +256,9 @@ public class GBPrefs extends Prefs {
 
     public DistanceUnit getDistanceUnit() {
         try {
-            return DistanceUnit.valueOf(getString(SettingsActivity.PREF_UNIT_DISTANCE, "metric").toUpperCase(Locale.ROOT));
+            final String fallback = getBoolean(nodomain.freeyourgadget.gadgetbridge.model.ColmiPersonalMetrics.PREF_ABOUT_USE_IMPERIAL, true)
+                    ? "imperial" : "metric";
+            return DistanceUnit.valueOf(getString(SettingsActivity.PREF_UNIT_DISTANCE, fallback).toUpperCase(Locale.ROOT));
         } catch (final Exception e) {
             LOG.error("Error reading distance unit preference", e);
         }

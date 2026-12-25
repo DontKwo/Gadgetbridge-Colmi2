@@ -87,7 +87,7 @@
             android:key="pref_key_units"
             android:title="@string/pref_title_unit_system">
             <ListPreference
-                android:defaultValue="metric"
+                android:defaultValue="imperial"
                 android:entries="@array/pref_entries_unit_system"
                 android:entryValues="@array/pref_values_unit_system"
                 android:key="unit_distance"
@@ -95,7 +95,7 @@
                 android:icon="@drawable/ic_straighten"
                 app:useSimpleSummaryProvider="true" />
             <ListPreference
-                android:defaultValue="metric"
+                android:defaultValue="fahrenheit"
                 android:entries="@array/temperature_scales"
                 android:entryValues="@array/temperature_scales_values"
                 android:key="unit_temperature"
@@ -103,7 +103,7 @@
                 android:icon="@drawable/ic_temperature"
                 app:useSimpleSummaryProvider="true" />
             <ListPreference
-                android:defaultValue="metric"
+                android:defaultValue="pound"
                 android:entries="@array/weight_scale_units"
                 android:entryValues="@array/weight_scale_values"
                 android:key="unit_weight"
