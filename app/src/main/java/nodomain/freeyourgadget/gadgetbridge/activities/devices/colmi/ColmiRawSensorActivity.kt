@@ -117,6 +117,16 @@ class ColmiRawSensorActivity : AbstractGBActivity() {
         }
     }
 
+    private val stopReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            val addr = intent.getStringExtra(YawellRingConstants.EXTRA_DEVICE_ADDRESS)
+            if (addr != null && addr != device.address) return
+            val reason = intent.getStringExtra(YawellRingConstants.EXTRA_RAW_STOP_REASON) ?: "Stopped"
+            streamingRequested = false
+            statusText.text = "0xA1 stopped ($reason)."
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         device = intent.getParcelableCompat(GBDevice.EXTRA_DEVICE)
@@ -251,15 +261,16 @@ class ColmiRawSensorActivity : AbstractGBActivity() {
 
     override fun onStart() {
         super.onStart()
-        LocalBroadcastManager.getInstance(this).registerReceiver(
-            rawReceiver,
-            IntentFilter(YawellRingConstants.ACTION_COLMI_RAW_SENSOR)
-        )
+        val lbm = LocalBroadcastManager.getInstance(this)
+        lbm.registerReceiver(rawReceiver, IntentFilter(YawellRingConstants.ACTION_COLMI_RAW_SENSOR))
+        lbm.registerReceiver(stopReceiver, IntentFilter(YawellRingConstants.ACTION_COLMI_RAW_STREAM_STOPPED))
     }
 
     override fun onStop() {
         super.onStop()
-        LocalBroadcastManager.getInstance(this).unregisterReceiver(rawReceiver)
+        val lbm = LocalBroadcastManager.getInstance(this)
+        lbm.unregisterReceiver(rawReceiver)
+        lbm.unregisterReceiver(stopReceiver)
         if (streamingRequested) {
             stopStream()
         }
@@ -289,12 +300,10 @@ class ColmiRawSensorActivity : AbstractGBActivity() {
 
     private fun stopStream() {
         streamingRequested = false
-        if (device.isInitialized) {
-            val args = Bundle().apply {
-                putString(YawellRingConstants.EXTRA_TEST_ACTION, YawellRingConstants.TEST_ACTION_RAW_SENSOR_STOP)
-            }
-            GBApplication.deviceService(device).onTestNewFunction(args)
+        val args = Bundle().apply {
+            putString(YawellRingConstants.EXTRA_TEST_ACTION, YawellRingConstants.TEST_ACTION_RAW_SENSOR_STOP)
         }
+        GBApplication.deviceService(device).onTestNewFunction(args)
         statusText.text = "Sent 0xA1 02 stop stream command."
     }
 

@@ -3,19 +3,13 @@ package nodomain.freeyourgadget.gadgetbridge.devices.yawell.ring
 import kotlin.math.abs
 import kotlin.math.sqrt
 
-/**
- * Pure two-stage gesture state machine driven by 0xA1 3-axis accelerometer samples (in g).
- *
- * Stage 1 (Arm): Two crisp wrist/finger flicks within [ARM_PAIR_MIN_GAP_MS]..[ARM_PAIR_MAX_GAP_MS].
- * Stage 2 (Command): One crisp flick inside the armed window (after [ARM_SETTLE_MS]) fires the mapped action.
- * Stage 3 (Cooldown): Suppresses re-arming/triggers for [cooldownMs].
- */
+/** Two-stage gesture state machine driven by 0xA1 3-axis accelerometer samples (in g). */
 class ColmiGestureClassifier {
 
     enum class Sensitivity(val prefValue: String, val dynamicGThreshold: Double) {
-        LOW("low", 0.50),
-        MEDIUM("medium", 0.30),
-        HIGH("high", 0.20);
+        LOW("low", 1.05),
+        MEDIUM("medium", 0.75),
+        HIGH("high", 0.50);
 
         companion object {
             @JvmStatic
@@ -24,6 +18,12 @@ class ColmiGestureClassifier {
             }
         }
     }
+
+    data class SignalSample(
+        val totalG: Double,
+        val magDeviationG: Double,
+        val dynamicG: Double,
+    )
 
     enum class State {
         IDLE,
@@ -78,24 +78,14 @@ class ColmiGestureClassifier {
         armWindowMs: Long = DEFAULT_ARM_WINDOW_MS,
         cooldownMs: Long = DEFAULT_COOLDOWN_MS,
     ): Output {
-        val totalG = sqrt(gx * gx + gy * gy + gz * gz)
-        val magDeviationG = abs(totalG - 1.0)
-        // Stock firmware streams ~5 Hz (~190 ms/sample): sub-100 ms snaps often fall between samples,
-        // so consecutive-sample orientation/jerk change helps capture wrist twists & flicks reliably.
-        val deltaMagG = if (hasPrevSample) {
-            val dx = gx - prevGx
-            val dy = gy - prevGy
-            val dz = gz - prevGz
-            sqrt(dx * dx + dy * dy + dz * dz)
-        } else {
-            0.0
-        }
+        val signal = computeSignal(gx, gy, gz, prevGx, prevGy, prevGz, hasPrevSample)
         hasPrevSample = true
         prevGx = gx
         prevGy = gy
         prevGz = gz
 
-        val dynamicG = maxOf(magDeviationG, deltaMagG * 0.75)
+        val totalG = signal.totalG
+        val dynamicG = signal.dynamicG
         val isPeak = dynamicG >= sensitivity.dynamicGThreshold &&
             (lastPeakMs == 0L || timestampMs - lastPeakMs >= PEAK_DEBOUNCE_MS)
 
@@ -164,5 +154,36 @@ class ColmiGestureClassifier {
         const val ARM_SETTLE_MS = 250L
         const val DEFAULT_ARM_WINDOW_MS = 4000L
         const val DEFAULT_COOLDOWN_MS = 3000L
+        const val MIN_IMPULSE_FOR_JERK_G = 0.30
+
+        /**
+         * Computes dynamic flick strength from 3-axis acceleration (in g).
+         * Pure wrist rotations or gentle arm swings near 1.0g (< [MIN_IMPULSE_FOR_JERK_G] deviation)
+         * do not receive the orientation-delta boost, preventing walking/swinging false triggers.
+         */
+        @JvmStatic
+        fun computeSignal(
+            gx: Double,
+            gy: Double,
+            gz: Double,
+            prevGx: Double,
+            prevGy: Double,
+            prevGz: Double,
+            hasPrev: Boolean,
+        ): SignalSample {
+            val totalG = sqrt(gx * gx + gy * gy + gz * gz)
+            val magDeviationG = abs(totalG - 1.0)
+            val deltaMagG = if (hasPrev) {
+                val dx = gx - prevGx
+                val dy = gy - prevGy
+                val dz = gz - prevGz
+                sqrt(dx * dx + dy * dy + dz * dz)
+            } else {
+                0.0
+            }
+            val jerkBonusG = if (magDeviationG >= MIN_IMPULSE_FOR_JERK_G) deltaMagG * 0.45 else 0.0
+            val dynamicG = maxOf(magDeviationG, jerkBonusG)
+            return SignalSample(totalG, magDeviationG, dynamicG)
+        }
     }
 }

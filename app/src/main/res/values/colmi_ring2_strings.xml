@@ -48,7 +48,7 @@
     <string name="colmi_gestures_screen_title">Gestures</string>
     <string name="colmi_gestures_screen_summary">Two-stage accelerometer gestures (arm + command) with media &amp; intent actions</string>
     <string name="colmi_gestures_info_title">How gestures &amp; Interval mode interact</string>
-    <string name="colmi_gestures_info_summary">COLMI Ring 2 has no hardware button and HID 0x1812 is restricted while unbonded, so gestures classify 0xA1 accelerometer packets (Arm: 2 flicks, Command: 1 flick). Requires an active BLE connection (Interval mode disconnects pause gestures) and drains battery faster because 0xA1 activates optical LEDs.</string>
+    <string name="colmi_gestures_info_summary">COLMI Ring 2 has no hardware button and HID 0x1812 is restricted while unbonded, so gestures classify 0xA1 accelerometer packets (Arm: 2 flicks, Command: 1 flick). Leave continuous gestures OFF for normal daily wear: 0xA1 keeps the green/red optical LEDs flashing and drains battery fast (best for short on-demand Test Mode or demos). Test Mode auto-stops after 3 min.</string>
     <string name="colmi_gestures_enabled_title">Enable continuous gestures</string>
     <string name="colmi_gestures_enabled_summary">Stream 0xA1 accelerometer while connected (higher battery use)</string>
     <string name="colmi_gesture_sensitivity_title">Flick sensitivity</string>
@@ -172,9 +172,9 @@
         <item>polynomial</item>
     </string-array>
     <string-array name="colmi_gesture_sensitivity_entries">
-        <item>Low (strong flick, fewest false triggers)</item>
-        <item>Medium (balanced)</item>
-        <item>High (light flick)</item>
+        <item>Low (hard flick &gt;=1.05g, ignores arm swing)</item>
+        <item>Medium (firm flick &gt;=0.75g, balanced)</item>
+        <item>High (light flick &gt;=0.50g)</item>
     </string-array>
     <string-array name="colmi_gesture_sensitivity_values" translatable="false">
         <item>low</item>

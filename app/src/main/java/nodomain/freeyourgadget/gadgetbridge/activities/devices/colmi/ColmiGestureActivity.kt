@@ -19,6 +19,7 @@ import com.google.android.material.card.MaterialCardView
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.activities.AbstractGBActivity
+import nodomain.freeyourgadget.gadgetbridge.devices.yawell.ring.ColmiGestureClassifier
 import nodomain.freeyourgadget.gadgetbridge.devices.yawell.ring.ColmiGesturePrefs
 import nodomain.freeyourgadget.gadgetbridge.devices.yawell.ring.ColmiPacketDecoder
 import nodomain.freeyourgadget.gadgetbridge.devices.yawell.ring.YawellRingConstants
@@ -30,8 +31,6 @@ import nodomain.freeyourgadget.gadgetbridge.util.kotlin.getParcelableCompat
 import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
-import kotlin.math.abs
-import kotlin.math.sqrt
 
 /**
  * Interactive Gesture capability report, Test Mode (dry-run 0xA1 classifier monitor), and action verifier.
@@ -64,19 +63,12 @@ class ColmiGestureActivity : AbstractGBActivity() {
                     val x = intent.getIntExtra(YawellRingConstants.EXTRA_RAW_X, 0) / ColmiPacketDecoder.ACCEL_COUNTS_PER_G
                     val y = intent.getIntExtra(YawellRingConstants.EXTRA_RAW_Y, 0) / ColmiPacketDecoder.ACCEL_COUNTS_PER_G
                     val z = intent.getIntExtra(YawellRingConstants.EXTRA_RAW_Z, 0) / ColmiPacketDecoder.ACCEL_COUNTS_PER_G
-                    val magG = sqrt(x * x + y * y + z * z)
-                    val magDelta = abs(magG - 1.0)
-                    val jerkG = if (hasPrevSample) {
-                        val dx = x - prevGx
-                        val dy = y - prevGy
-                        val dz = z - prevGz
-                        sqrt(dx * dx + dy * dy + dz * dz) * 0.75
-                    } else 0.0
+                    val signal = ColmiGestureClassifier.computeSignal(x, y, z, prevGx, prevGy, prevGz, hasPrevSample)
                     hasPrevSample = true
                     prevGx = x
                     prevGy = y
                     prevGz = z
-                    val signalG = maxOf(magDelta, jerkG)
+                    val signalG = signal.dynamicG
                     if (nowMs - recentPeakResetMs > 2500L || signalG > recentPeakSignal) {
                         recentPeakSignal = signalG
                         recentPeakResetMs = nowMs
@@ -110,6 +102,16 @@ class ColmiGestureActivity : AbstractGBActivity() {
 
                     stateText.text = "State: $st ($ev)"
                     appendLog("${dateFormat.format(Date(ts))}  [$ev] dyn=${String.format(Locale.US, "%.2f", dyn)}g -> $summary")
+                }
+
+                YawellRingConstants.ACTION_COLMI_RAW_STREAM_STOPPED -> {
+                    val addr = intent.getStringExtra(YawellRingConstants.EXTRA_DEVICE_ADDRESS)
+                    if (addr != null && addr != device.address) return
+                    val reason = intent.getStringExtra(YawellRingConstants.EXTRA_RAW_STOP_REASON) ?: "Stopped"
+                    testModeRunning = false
+                    toggleTestBtn.text = "Start Gesture Test Mode (dry-run 0xA1)"
+                    stateText.text = "State: IDLE ($reason)"
+                    appendLog("${dateFormat.format(Date())}  [$reason]")
                 }
             }
         }
@@ -167,7 +169,7 @@ class ColmiGestureActivity : AbstractGBActivity() {
                 ViewGroup.LayoutParams.WRAP_CONTENT,
             ).apply { bottomMargin = (8 * dp).toInt() }
             setOnClickListener {
-                if (!device.isInitialized) {
+                if (!testModeRunning && !device.isInitialized) {
                     GB.toast(this@ColmiGestureActivity, "Ring is disconnected", Toast.LENGTH_SHORT, GB.WARN)
                     return@setOnClickListener
                 }
@@ -257,6 +259,7 @@ class ColmiGestureActivity : AbstractGBActivity() {
         val filter = IntentFilter().apply {
             addAction(YawellRingConstants.ACTION_COLMI_RAW_SENSOR)
             addAction(YawellRingConstants.ACTION_COLMI_GESTURE_EVENT)
+            addAction(YawellRingConstants.ACTION_COLMI_RAW_STREAM_STOPPED)
         }
         LocalBroadcastManager.getInstance(this).registerReceiver(receiver, filter)
     }

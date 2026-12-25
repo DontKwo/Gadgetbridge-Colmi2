@@ -131,7 +131,9 @@ public class YawellRingConstants {
 
     public static final String ACTION_COLMI_PACKET_LOGGED = "nodomain.freeyourgadget.gadgetbridge.COLMI_PACKET_LOGGED";
     public static final String ACTION_COLMI_RAW_SENSOR = "nodomain.freeyourgadget.gadgetbridge.COLMI_RAW_SENSOR";
+    public static final String ACTION_COLMI_RAW_STREAM_STOPPED = "nodomain.freeyourgadget.gadgetbridge.COLMI_RAW_STREAM_STOPPED";
     public static final String ACTION_COLMI_GESTURE_EVENT = "nodomain.freeyourgadget.gadgetbridge.COLMI_GESTURE_EVENT";
+    public static final String EXTRA_RAW_STOP_REASON = "colmi_raw_stop_reason";
     public static final String EXTRA_RAW_SUBTYPE = "colmi_raw_subtype";
     public static final String EXTRA_RAW_X = "colmi_raw_x";
     public static final String EXTRA_RAW_Y = "colmi_raw_y";
