@@ -126,9 +126,18 @@ public class ActivityUser {
      */
     public int getStepLengthCm() {
         if (activityUserStepLengthCm < 1) {
-            activityUserStepLengthCm = (int) (getHeightCm() * 0.43);
+            return ColmiPersonalMetrics.estimateDefaultStepLengthCm(
+                    getHeightCm(),
+                    getWeightKg(),
+                    getGender(),
+                    getAge()
+            );
         }
         return activityUserStepLengthCm;
+    }
+
+    public boolean hasCustomStepLengthOverride() {
+        return activityUserStepLengthCm >= 1;
     }
 
     /**

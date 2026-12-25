@@ -71,6 +71,14 @@
 
         <SwitchPreferenceCompat
             android:defaultValue="false"
+            android:key="show_connection_notification"
+            android:layout="@layout/preference_checkbox"
+            android:summary="@string/colmi_pref_show_connection_notification_summary"
+            android:title="@string/colmi_pref_show_connection_notification_title"
+            app:iconSpaceReserved="false" />
+
+        <SwitchPreferenceCompat
+            android:defaultValue="false"
             android:key="minimize_priority"
             android:layout="@layout/preference_checkbox"
             android:summaryOff="@string/pref_summary_minimize_priority_off"

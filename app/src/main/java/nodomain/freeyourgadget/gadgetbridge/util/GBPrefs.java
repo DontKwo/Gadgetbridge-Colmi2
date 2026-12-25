@@ -282,7 +282,11 @@ public class GBPrefs extends Prefs {
     }
 
     public boolean refreshOnSwipe() {
-        return getBoolean("pref_refresh_on_swipe", true);
+        return getBoolean("pref_refresh_on_swipe", false);
+    }
+
+    public boolean showConnectionNotification() {
+        return getBoolean("show_connection_notification", false);
     }
 
     public boolean experimentalSettings() {

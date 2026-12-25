@@ -4,6 +4,12 @@
     tools:context=".activities.DashboardFragment">
 
     <item
+        android:id="@+id/dashboard_health_analysis"
+        android:icon="@drawable/ic_health"
+        android:title="@string/colmi_analysis_title"
+        app:iconTint="?attr/actionmenu_icon_color"
+        app:showAsAction="ifRoom" />
+    <item
         android:id="@+id/dashboard_health_ranges"
         android:icon="@drawable/ic_info"
         android:title="@string/colmi_health_ranges_menu"

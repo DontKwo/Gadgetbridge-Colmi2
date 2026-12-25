@@ -365,7 +365,8 @@ public class DeviceCommunicationService extends Service implements SharedPrefere
         LOG.info("Permissions granted: {}", permissions);
         // Some permissions are checked when registering the receivers
         updateReceiversState();
-        if (permissions.contains(GBPermission.GADGETBRIDGE_NOTIFICATIONS.name())) {
+        if (permissions.contains(GBPermission.GADGETBRIDGE_NOTIFICATIONS.name())
+                && GBApplication.showConnectionNotification()) {
             // Show the service notification right away
             GB.updateNotification(GBApplication.app().getDeviceManager().getSelectedDevices(), this);
         }
@@ -988,6 +989,11 @@ public class DeviceCommunicationService extends Service implements SharedPrefere
 
     private void startForeground() {
         GB.createNotificationChannels(this);
+        if (!GBApplication.showConnectionNotification()) {
+            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE);
+            GB.removeNotification(GB.NOTIFICATION_ID, this);
+            return;
+        }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_SCAN) == PackageManager.PERMISSION_DENIED)
@@ -1198,6 +1204,15 @@ public class DeviceCommunicationService extends Service implements SharedPrefere
                 LOG.info("allowBluetoothIntentApi changed to {}", allowBluetoothIntentApi);
             }
             case GBPrefs.NAVIGATION_ALLOW_UNSUPPORTED_DEVICES -> updateReceiversState();
+            case "show_connection_notification" -> {
+                if (GBApplication.showConnectionNotification()) {
+                    startForeground();
+                    GB.updateNotification(GBApplication.app().getDeviceManager().getSelectedDevices(), this);
+                } else {
+                    ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE);
+                    GB.removeNotification(GB.NOTIFICATION_ID, this);
+                }
+            }
         }
 
         deviceReceiversManager.onSharedPreferenceChanged(sharedPreferences, key);

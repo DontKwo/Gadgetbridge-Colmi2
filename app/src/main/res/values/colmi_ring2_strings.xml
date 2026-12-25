@@ -40,9 +40,27 @@
     <string name="colmi_chart_display_menu">Chart display &amp; zoom</string>
     <string name="colmi_chart_auto_zoom_turn_on">Turn Auto-Zoom ON</string>
     <string name="colmi_chart_auto_zoom_turn_off">Turn Auto-Zoom OFF</string>
-    <string name="colmi_chart_overlay_menu">Overlay metric (correlate)</string>
-    <string name="colmi_chart_overlay_active">Overlay: %1$s</string>
-    <string name="colmi_chart_overlay_title">Overlay second metric (right axis)</string>
+    <string name="colmi_chart_overlay_menu">Overlay metrics &amp; correlation</string>
+    <string name="colmi_chart_overlay_active">Overlays (%1$d active)</string>
+    <string name="colmi_chart_overlay_title">Overlay metrics (up to 2) &amp; line styles</string>
+    <string name="colmi_chart_overlay_remember_title">Remember overlays per chart</string>
+    <string name="colmi_chart_overlay_remember_summary">Keep your chosen overlays saved per chart tab; turn off to always reset to Off when leaving Charts</string>
+    <string name="colmi_chart_overlay_default_title">Default overlay when remember is off</string>
+    <string name="colmi_pref_show_connection_notification_title">Show persistent connection status notification</string>
+    <string name="colmi_pref_show_connection_notification_summary">Keep an ongoing notification with ring connection and battery status (defaults off)</string>
+    <string name="colmi_pref_lowest_power_title">Apply lowest-power ring defaults</string>
+    <string name="colmi_pref_lowest_power_summary">Turn off continuous optical HR/SpO2/Stress/HRV/Temp, periodic polling, continuous 0xA1 gestures, and status notification</string>
+    <string name="colmi_pref_lowest_power_applied">Lowest-power settings applied</string>
+    <string name="colmi_about_use_imperial_title">Use Imperial units (ft/in, lbs, mi)</string>
+    <string name="colmi_about_use_imperial_summary">Show and edit personal profile measurements in feet/inches, pounds, and miles</string>
+    <string name="colmi_about_height_title">Height</string>
+    <string name="colmi_about_weight_title">Weight</string>
+    <string name="colmi_about_goal_weight_title">Target weight</string>
+    <string name="colmi_about_distance_goal_title">Distance goal</string>
+    <string name="colmi_about_step_length_title">Step length</string>
+    <string name="colmi_about_step_length_auto">Use Auto Default</string>
+    <string name="colmi_analysis_title">Health Analysis &amp; Insights</string>
+    <string name="colmi_analysis_summary">Day, week, month, and all-data wellness summary, anomalies, correlations &amp; tips</string>
     <string name="colmi_health_ranges_menu">Healthy human ranges</string>
     <string name="colmi_about_you_ranges_category">Your personalized healthy chart ranges</string>
     <string name="colmi_gestures_screen_title">Gestures</string>
@@ -170,6 +188,24 @@
         <item>dots</item>
         <item>linear</item>
         <item>polynomial</item>
+    </string-array>
+    <string-array name="colmi_chart_overlay_default_entries">
+        <item>Off (none)</item>
+        <item>Steps (per interval)</item>
+        <item>Heart Rate (bpm)</item>
+        <item>Blood Oxygen (%)</item>
+        <item>Skin Temperature</item>
+        <item>Stress Index</item>
+        <item>HRV (ms)</item>
+    </string-array>
+    <string-array name="colmi_chart_overlay_default_values" translatable="false">
+        <item>none</item>
+        <item>steps</item>
+        <item>heart_rate</item>
+        <item>spo2</item>
+        <item>temperature</item>
+        <item>stress</item>
+        <item>hrv</item>
     </string-array>
     <string-array name="colmi_gesture_sensitivity_entries">
         <item>Low (hard flick &gt;=1.05g, ignores arm swing)</item>

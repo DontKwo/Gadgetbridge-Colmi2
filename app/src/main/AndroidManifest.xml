@@ -1525,6 +1525,12 @@
             android:label="@string/colmi_raw_sensor_title"
             android:parentActivityName=".activities.devicesettings.DeviceSettingsActivity" />
 
+        <activity
+            android:exported="false"
+            android:name=".activities.charts.ColmiHealthAnalysisActivity"
+            android:label="@string/colmi_analysis_title"
+            android:parentActivityName=".activities.ControlCenterv2" />
+
     </application>
 
     <queries>

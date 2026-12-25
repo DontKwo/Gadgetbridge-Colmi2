@@ -106,6 +106,7 @@ public class ActivityChartsActivity extends AbstractGBActivity implements Charts
     private Date mStartDate;
     private Date mEndDate;
     private SwipeRefreshLayout swipeLayout;
+    private android.widget.TextView correlationBanner;
     LimitedQueue<Integer, ActivityAmounts> mActivityAmountCache = new LimitedQueue<>(60);
 
     List<String> enabledTabsList;
@@ -138,9 +139,22 @@ public class ActivityChartsActivity extends AbstractGBActivity implements Charts
                         refreshBusyState(dev);
                     }
                     break;
+                case ColmiChartOverlay.ACTION_OVERLAY_CORRELATION:
+                    updateCorrelationBanner(intent.getStringExtra(ColmiChartOverlay.EXTRA_CORRELATION_SUMMARY));
+                    break;
             }
         }
     };
+
+    private void updateCorrelationBanner(final String summary) {
+        if (correlationBanner == null) return;
+        if (summary == null || summary.isEmpty()) {
+            correlationBanner.setVisibility(View.GONE);
+        } else {
+            correlationBanner.setText(summary);
+            correlationBanner.setVisibility(View.VISIBLE);
+        }
+    }
 
     private void refreshBusyState(final GBDevice dev) {
         if (dev.isBusy()) {
@@ -192,6 +206,7 @@ public class ActivityChartsActivity extends AbstractGBActivity implements Charts
 
         final IntentFilter filterLocal = new IntentFilter();
         filterLocal.addAction(GBDevice.ACTION_DEVICE_CHANGED);
+        filterLocal.addAction(ColmiChartOverlay.ACTION_OVERLAY_CORRELATION);
         LocalBroadcastManager.getInstance(this).registerReceiver(mReceiver, filterLocal);
 
         // Open the specified fragment, if any, and setup single page view if specified
@@ -219,8 +234,16 @@ public class ActivityChartsActivity extends AbstractGBActivity implements Charts
         }
 
         swipeLayout = findViewById(R.id.activity_swipe_layout);
-        swipeLayout.setOnRefreshListener(this::fetchRecordedData);
-        enableSwipeRefresh(true);
+        correlationBanner = findViewById(R.id.charts_correlation_banner);
+        if (correlationBanner != null) {
+            correlationBanner.setOnClickListener(v -> {
+                final Intent analysisIntent = new Intent(this, ColmiHealthAnalysisActivity.class);
+                analysisIntent.putExtra(GBDevice.EXTRA_DEVICE, getDevice());
+                startActivity(analysisIntent);
+            });
+        }
+        swipeLayout.setOnRefreshListener(() -> swipeLayout.setRefreshing(false));
+        swipeLayout.setEnabled(false);
 
         // Set up the ViewPager with the section's adapter.
         viewPager = findViewById(R.id.charts_pager);
@@ -238,6 +261,8 @@ public class ActivityChartsActivity extends AbstractGBActivity implements Charts
             @Override
             public void onPageSelected(final int position) {
                 backToOverview.setEnabled(false);
+                updateCorrelationBanner("");
+                invalidateOptionsMenu();
             }
         });
 
@@ -390,6 +415,9 @@ public class ActivityChartsActivity extends AbstractGBActivity implements Charts
     @Override
     protected void onDestroy() {
         LocalBroadcastManager.getInstance(this).unregisterReceiver(mReceiver);
+        if (!isChangingConfigurations() && !ColmiChartPrefs.isRememberOverlaysPerChart(this)) {
+            ColmiChartPrefs.clearTransientOverlays();
+        }
         super.onDestroy();
     }
 
@@ -404,14 +432,22 @@ public class ActivityChartsActivity extends AbstractGBActivity implements Charts
         return true;
     }
 
+    private String currentChartKey() {
+        final int pos = viewPager != null ? viewPager.getCurrentItem() : -1;
+        final String activeChart = (enabledTabsList != null && pos >= 0 && pos < enabledTabsList.size())
+                ? enabledTabsList.get(pos)
+                : null;
+        return ColmiChartPrefs.normalizeChartKey(activeChart);
+    }
+
     @Override
     public boolean onPrepareOptionsMenu(Menu menu) {
         final MenuItem overlayItem = menu.findItem(R.id.charts_overlay_metric);
         if (overlayItem != null) {
-            final ColmiChartPrefs.OverlayMetric current = ColmiChartPrefs.getOverlayMetric(this);
-            overlayItem.setTitle(current == ColmiChartPrefs.OverlayMetric.NONE
+            final List<ColmiChartPrefs.OverlayMetric> active = ColmiChartPrefs.getOverlaysForChart(this, currentChartKey());
+            overlayItem.setTitle(active.isEmpty()
                     ? getString(R.string.colmi_chart_overlay_menu)
-                    : getString(R.string.colmi_chart_overlay_active, current.getShortLabel()));
+                    : getString(R.string.colmi_chart_overlay_active, active.size()));
         }
         return super.onPrepareOptionsMenu(menu);
     }
@@ -435,8 +471,10 @@ public class ActivityChartsActivity extends AbstractGBActivity implements Charts
         } else if (itemId == R.id.charts_overlay_metric) {
             showOverlayMetricDialog();
             return true;
-        } else if (itemId == R.id.charts_display_style) {
-            showChartDisplayDialog();
+        } else if (itemId == R.id.charts_health_analysis) {
+            final Intent analysisIntent = new Intent(this, ColmiHealthAnalysisActivity.class);
+            analysisIntent.putExtra(GBDevice.EXTRA_DEVICE, getDevice());
+            startActivity(analysisIntent);
             return true;
         } else if (itemId == R.id.prefs_charts_menu) {
             final Intent settingsIntent = new Intent(this, ChartsPreferencesActivity.class);
@@ -448,62 +486,26 @@ public class ActivityChartsActivity extends AbstractGBActivity implements Charts
         return super.onOptionsItemSelected(item);
     }
 
-    private void showChartDisplayDialog() {
-        final ColmiChartPrefs.LineStyle[] styles = ColmiChartPrefs.LineStyle.values();
-        final String[] labels = new String[]{
-                getString(R.string.colmi_chart_style_default),
-                getString(R.string.colmi_chart_style_dots),
-                getString(R.string.colmi_chart_style_linear),
-                getString(R.string.colmi_chart_style_polynomial)
-        };
-        final ColmiChartPrefs.LineStyle currentStyle = ColmiChartPrefs.getLineStyle(this);
-        int checkedIndex = 0;
-        for (int i = 0; i < styles.length; i++) {
-            if (styles[i] == currentStyle) {
-                checkedIndex = i;
-                break;
-            }
-        }
-        final int[] selected = new int[]{checkedIndex};
-        final boolean autoZoom = ColmiChartPrefs.isAutoZoomY(this);
-        new com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
-                .setTitle(R.string.colmi_chart_display_menu)
-                .setSingleChoiceItems(labels, checkedIndex, (dialog, which) -> selected[0] = which)
-                .setNeutralButton(autoZoom ? R.string.colmi_chart_auto_zoom_turn_off : R.string.colmi_chart_auto_zoom_turn_on, (dialog, which) -> {
-                    ColmiChartPrefs.setAutoZoomY(!autoZoom);
-                    invalidateOptionsMenu();
-                    LocalBroadcastManager.getInstance(this).sendBroadcast(new Intent(REFRESH));
-                })
-                .setPositiveButton(android.R.string.ok, (dialog, which) -> {
-                    ColmiChartPrefs.setLineStyle(styles[selected[0]]);
-                    invalidateOptionsMenu();
-                    LocalBroadcastManager.getInstance(this).sendBroadcast(new Intent(REFRESH));
-                })
-                .setNegativeButton(android.R.string.cancel, null)
-                .show();
-    }
-
     private void showOverlayMetricDialog() {
-        final ColmiChartPrefs.OverlayMetric[] metrics = ColmiChartPrefs.OverlayMetric.values();
-        final String[] labels = new String[metrics.length];
-        final ColmiChartPrefs.OverlayMetric current = ColmiChartPrefs.getOverlayMetric(this);
-        int checkedIndex = 0;
-        for (int i = 0; i < metrics.length; i++) {
-            labels[i] = metrics[i].getLabel();
-            if (metrics[i] == current) {
-                checkedIndex = i;
-            }
-        }
-        new com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
-                .setTitle(R.string.colmi_chart_overlay_title)
-                .setSingleChoiceItems(labels, checkedIndex, (dialog, which) -> {
-                    ColmiChartPrefs.setOverlayMetric(metrics[which]);
-                    dialog.dismiss();
-                    invalidateOptionsMenu();
-                    LocalBroadcastManager.getInstance(this).sendBroadcast(new Intent(REFRESH));
-                })
-                .setNegativeButton(android.R.string.cancel, null)
-                .show();
+        final int pos = viewPager != null ? viewPager.getCurrentItem() : -1;
+        final String activeChart = (enabledTabsList != null && pos >= 0 && pos < enabledTabsList.size())
+                ? enabledTabsList.get(pos)
+                : null;
+        final ColmiHealthRanges.MetricTopic topic = ColmiHealthRanges.topicFromChartName(activeChart);
+        final ColmiChartPrefs.OverlayMetric primary = switch (topic) {
+            case HEART_RATE -> ColmiChartPrefs.OverlayMetric.HEART_RATE;
+            case STEPS -> ColmiChartPrefs.OverlayMetric.STEPS;
+            case SPO2 -> ColmiChartPrefs.OverlayMetric.SPO2;
+            case TEMPERATURE -> ColmiChartPrefs.OverlayMetric.TEMPERATURE;
+            case STRESS -> ColmiChartPrefs.OverlayMetric.STRESS;
+            case HRV -> ColmiChartPrefs.OverlayMetric.HRV;
+            default -> null;
+        };
+        ColmiOverlayDialog.show(this, currentChartKey(), primary, () -> {
+            invalidateOptionsMenu();
+            LocalBroadcastManager.getInstance(this).sendBroadcast(new Intent(REFRESH));
+            return kotlin.Unit.INSTANCE;
+        });
     }
 
     private void showDatePicker() {
@@ -581,8 +583,7 @@ public class ActivityChartsActivity extends AbstractGBActivity implements Charts
 
     @Override
     public void enableSwipeRefresh(final boolean enable) {
-        final boolean refreshOnSwipe = GBApplication.getPrefs().refreshOnSwipe();
-        swipeLayout.setEnabled(enable && refreshOnSwipe && allowRefresh());
+        swipeLayout.setEnabled(false);
     }
 
     @Override

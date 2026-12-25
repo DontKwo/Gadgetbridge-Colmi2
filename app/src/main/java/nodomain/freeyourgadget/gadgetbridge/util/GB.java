@@ -397,6 +397,10 @@ public class GB {
     }
 
     public static void updateNotification(List<GBDevice> devices, Context context) {
+        if (!GBApplication.showConnectionNotification()) {
+            removeNotification(NOTIFICATION_ID, context);
+            return;
+        }
         Notification notification = createNotification(devices, context);
         notify(NOTIFICATION_ID, notification, context);
     }

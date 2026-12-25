@@ -88,6 +88,9 @@ public class ChartsPreferencesActivity extends AbstractSettingsActivityV2 {
             setInputTypeFor(GBPrefs.CHART_MIN_HEART_RATE, InputType.TYPE_CLASS_NUMBER);
             bindHeartRatePrefRefresh(GBPrefs.CHART_MAX_HEART_RATE);
             bindHeartRatePrefRefresh(GBPrefs.CHART_MIN_HEART_RATE);
+            bindChartRefreshOnly(ColmiChartPrefs.PREF_CHART_LINE_STYLE);
+            bindChartRefreshOnly(ColmiChartPrefs.PREF_OVERLAY_REMEMBER);
+            bindChartRefreshOnly(ColmiChartPrefs.PREF_OVERLAY_DEFAULT);
             bindAutoZoomBoundsVisibility();
             setInputTypeFor("chart_sleep_lines_limit", InputType.TYPE_CLASS_NUMBER);
             setInputTypeFor("chart_list_min_session_length", InputType.TYPE_CLASS_NUMBER);
@@ -115,6 +118,19 @@ public class ChartsPreferencesActivity extends AbstractSettingsActivityV2 {
             autoZoomPref.setOnPreferenceChangeListener((preference, newValue) -> {
                 final boolean enabled = Boolean.TRUE.equals(newValue);
                 updateManualBoundsVisibility(enabled);
+                androidx.localbroadcastmanager.content.LocalBroadcastManager.getInstance(requireContext())
+                        .sendBroadcast(new Intent(ChartsHost.REFRESH));
+                return true;
+            });
+        }
+
+        private void bindChartRefreshOnly(final String key) {
+            final Preference pref = findPreference(key);
+            if (pref == null) return;
+            pref.setOnPreferenceChangeListener((preference, newValue) -> {
+                requireView().post(() ->
+                        androidx.localbroadcastmanager.content.LocalBroadcastManager.getInstance(requireContext())
+                                .sendBroadcast(new Intent(ChartsHost.REFRESH)));
                 return true;
             });
         }

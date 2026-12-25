@@ -475,6 +475,11 @@ open class GBApplication : Application() {
             return app().gbPrefs.getBoolean("minimize_priority", false)
         }
 
+        @JvmStatic
+        fun showConnectionNotification(): Boolean {
+            return app().gbPrefs.showConnectionNotification()
+        }
+
         /**
          * Returns the application context. Throws if [onCreate] hasn't run yet.
          *

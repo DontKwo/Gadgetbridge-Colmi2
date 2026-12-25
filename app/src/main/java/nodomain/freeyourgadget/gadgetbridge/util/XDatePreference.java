@@ -30,6 +30,7 @@ public class XDatePreference extends DialogPreference {
     private int year = 1970;
     private int month = 1;
     private int day = 1;
+    private boolean monthYearOnly = false;
     private long minDate; // TODO actually read minDate
     private long maxDate; // TODO actually read maxDate
 
@@ -63,6 +64,18 @@ public class XDatePreference extends DialogPreference {
         day = Integer.parseInt(pieces[2]);
 
         updateSummary();
+    }
+
+    public void setMonthYearOnly(final boolean monthYearOnly) {
+        this.monthYearOnly = monthYearOnly;
+        if (monthYearOnly) {
+            this.day = 1;
+        }
+        updateSummary();
+    }
+
+    public boolean isMonthYearOnly() {
+        return monthYearOnly;
     }
 
     public void setMinDate(final long minDate) {
@@ -109,7 +122,13 @@ public class XDatePreference extends DialogPreference {
 
     void updateSummary() {
         if (getSummaryProvider() == null) {
-            setSummary(String.format(Locale.ROOT, "%04d-%02d-%02d", year, month, day));
+            if (monthYearOnly) {
+                final String monthName = new java.text.DateFormatSymbols(Locale.getDefault())
+                        .getShortMonths()[Math.max(0, Math.min(11, month - 1))];
+                setSummary(String.format(Locale.getDefault(), "%s %04d", monthName, year));
+            } else {
+                setSummary(String.format(Locale.ROOT, "%04d-%02d-%02d", year, month, day));
+            }
         }
     }
 

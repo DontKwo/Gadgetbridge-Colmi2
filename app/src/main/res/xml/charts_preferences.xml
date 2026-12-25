@@ -47,6 +47,23 @@
             android:title="@string/colmi_chart_auto_zoom_y_title"
             app:iconSpaceReserved="false" />
 
+        <SwitchPreferenceCompat
+            android:defaultValue="true"
+            android:key="colmi_chart_overlay_remember"
+            android:layout="@layout/preference_checkbox"
+            android:summary="@string/colmi_chart_overlay_remember_summary"
+            android:title="@string/colmi_chart_overlay_remember_title"
+            app:iconSpaceReserved="false" />
+
+        <ListPreference
+            android:defaultValue="none"
+            android:entries="@array/colmi_chart_overlay_default_entries"
+            android:entryValues="@array/colmi_chart_overlay_default_values"
+            android:key="colmi_chart_overlay_default"
+            android:summary="%s"
+            android:title="@string/colmi_chart_overlay_default_title"
+            app:iconSpaceReserved="false" />
+
         <ListPreference
             android:defaultValue="red"
             android:entries="@array/pref_chart_heartrate_color_entries"

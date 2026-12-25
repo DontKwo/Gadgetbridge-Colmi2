@@ -30,6 +30,7 @@ import nodomain.freeyourgadget.gadgetbridge.devices.cards.DeviceCardItem
 import nodomain.freeyourgadget.gadgetbridge.devices.cards.HeartRateCardItem
 import nodomain.freeyourgadget.gadgetbridge.model.RecordedDataTypes
 import nodomain.freeyourgadget.gadgetbridge.service.devices.yawell.ring.ColmiIntervalSyncScheduler
+import nodomain.freeyourgadget.gadgetbridge.util.GB
 import nodomain.freeyourgadget.gadgetbridge.activities.devicesettings.DeviceSpecificSettingsScreen
 import nodomain.freeyourgadget.gadgetbridge.activities.devicesettings.dsl.DeviceSettingsSpec
 import nodomain.freeyourgadget.gadgetbridge.activities.devicesettings.dsl.components.heartrateMeasurementInterval
@@ -345,6 +346,19 @@ abstract class AbstractYawellRingCoordinator : AbstractBLEDeviceCoordinator() {
                     connectedOnly = false,
                 ) { context, _ ->
                     context.startActivity(Intent(context, ColmiMeasureNowActivity::class.java).putExtra(GBDevice.EXTRA_DEVICE, device))
+                    true
+                }
+                action(
+                    key = "colmi_health_analysis_action",
+                    title = R.string.colmi_analysis_title,
+                    summary = R.string.colmi_analysis_summary,
+                    icon = R.drawable.ic_show_chart,
+                    connectedOnly = false,
+                ) { context, _ ->
+                    context.startActivity(
+                        Intent(context, nodomain.freeyourgadget.gadgetbridge.activities.charts.ColmiHealthAnalysisActivity::class.java)
+                            .putExtra(GBDevice.EXTRA_DEVICE, device)
+                    )
                     true
                 }
             }
@@ -686,6 +700,45 @@ abstract class AbstractYawellRingCoordinator : AbstractBLEDeviceCoordinator() {
                 summaryProvider = { context, _ -> YawellRingCapabilities.formatCapabilitySummary(context, device) },
                 connectedOnly = false,
             )
+            action(
+                key = "colmi_apply_lowest_power_preset",
+                title = R.string.colmi_pref_lowest_power_title,
+                summary = R.string.colmi_pref_lowest_power_summary,
+                icon = R.drawable.ic_battery_full,
+                connectedOnly = false,
+            ) { context, _ ->
+                val prefs = GBApplication.getDeviceSpecificSharedPrefs(device.address)
+                prefs?.edit()
+                    ?.putString(DeviceSettingsPreferenceConst.PREF_HEARTRATE_MEASUREMENT_INTERVAL, "0")
+                    ?.putBoolean(DeviceSettingsPreferenceConst.PREF_HEARTRATE_STRESS_MONITORING, false)
+                    ?.putBoolean(DeviceSettingsPreferenceConst.PREF_SPO2_ALL_DAY_MONITORING, false)
+                    ?.putBoolean(DeviceSettingsPreferenceConst.PREF_HRV_ALL_DAY_MONITORING, false)
+                    ?.putBoolean(DeviceSettingsPreferenceConst.PREF_TEMPERATURE_ALL_DAY_MONITORING, false)
+                    ?.putBoolean(ColmiGesturePrefs.PREF_GESTURES_ENABLED, false)
+                    ?.putString(ColmiSensorSchedulePrefs.PREF_QUERY_HR_MINUTES, "0")
+                    ?.putString(ColmiSensorSchedulePrefs.PREF_QUERY_SPO2_MINUTES, "0")
+                    ?.putString(ColmiSensorSchedulePrefs.PREF_QUERY_STRESS_MINUTES, "0")
+                    ?.putString(ColmiSensorSchedulePrefs.PREF_QUERY_HRV_MINUTES, "0")
+                    ?.putString(ColmiSensorSchedulePrefs.PREF_QUERY_TEMP_MINUTES, "0")
+                    ?.putBoolean(ColmiHealthAlertPrefs.PREF_ALERTS_ENABLED, false)
+                    ?.apply()
+                GBApplication.getPrefs().getPreferences().edit()
+                    .putBoolean("show_connection_notification", false)
+                    .apply()
+                if (device.isInitialized) {
+                    val svc = GBApplication.deviceService(device)
+                    listOf(
+                        DeviceSettingsPreferenceConst.PREF_HEARTRATE_MEASUREMENT_INTERVAL,
+                        DeviceSettingsPreferenceConst.PREF_HEARTRATE_STRESS_MONITORING,
+                        DeviceSettingsPreferenceConst.PREF_SPO2_ALL_DAY_MONITORING,
+                        DeviceSettingsPreferenceConst.PREF_HRV_ALL_DAY_MONITORING,
+                        DeviceSettingsPreferenceConst.PREF_TEMPERATURE_ALL_DAY_MONITORING,
+                        ColmiGesturePrefs.PREF_GESTURES_ENABLED,
+                    ).forEach { key -> svc.onSendConfiguration(key) }
+                }
+                GB.toast(context, context.getString(R.string.colmi_pref_lowest_power_applied), android.widget.Toast.LENGTH_SHORT, GB.INFO)
+                true
+            }
         }
         screen(
             key = DeviceSpecificSettingsScreen.CALLS_AND_NOTIFICATIONS.key,

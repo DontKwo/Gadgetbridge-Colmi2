@@ -223,6 +223,16 @@ class DashboardFragment : Fragment(), MenuProvider, HeaderShadePage, DashboardGr
 
     override fun onMenuItemSelected(menuItem: MenuItem): Boolean {
         return when (menuItem.itemId) {
+            R.id.dashboard_health_analysis -> {
+                val dev = GBApplication.app().deviceManager.selectedDevices.firstOrNull()
+                val intent = Intent(requireContext(), nodomain.freeyourgadget.gadgetbridge.activities.charts.ColmiHealthAnalysisActivity::class.java)
+                if (dev != null) {
+                    intent.putExtra(nodomain.freeyourgadget.gadgetbridge.impl.GBDevice.EXTRA_DEVICE, dev)
+                }
+                startActivity(intent)
+                true
+            }
+
             R.id.dashboard_health_ranges -> {
                 ColmiHealthRangesDialog.show(requireContext())
                 true

@@ -228,12 +228,13 @@
             android:title="@string/pref_title_block_screenshot" />
 
         <SwitchPreferenceCompat
-            android:defaultValue="true"
+            android:defaultValue="false"
             android:icon="@drawable/ic_swipe_down"
             android:key="pref_refresh_on_swipe"
             android:layout="@layout/preference_checkbox"
             android:summary="@string/pref_refresh_on_swipe_summary"
-            android:title="@string/pref_refresh_on_swipe_title" />
+            android:title="@string/pref_refresh_on_swipe_title"
+            app:isPreferenceVisible="false" />
 
         <PreferenceCategory
             android:key="pref_screen_main"

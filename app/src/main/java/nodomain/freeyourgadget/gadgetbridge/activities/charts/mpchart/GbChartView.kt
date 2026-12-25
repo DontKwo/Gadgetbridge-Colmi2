@@ -204,30 +204,34 @@ class GbChartView @JvmOverloads constructor(
         axisRight.textColor = theme.textColor
         applySpecToChart(spec)
 
-        val overlayMetric = ColmiChartPrefs.getOverlayMetric(context)
+        val primaryMetric = ColmiChartOverlay.detectPrimaryMetric(spec)
+        val chartKey = primaryMetric?.prefValue ?: "default"
+        val overlayMetrics = ColmiChartPrefs.getOverlaysForChart(context, chartKey)
+            .filter { it != ColmiChartPrefs.OverlayMetric.NONE && it != primaryMetric }
         val minX = spec.xAxis.minimum
         val maxX = spec.xAxis.maximum
         val device = findChartsHostDevice(context)
-        if (overlayMetric != ColmiChartPrefs.OverlayMetric.NONE &&
+        if (overlayMetrics.isNotEmpty() &&
             device != null &&
             minX != null &&
             maxX != null &&
             spec.endYAxis == null &&
-            spec.xAxis.format == ChartValueFormat.TIME_OF_DAY &&
-            ColmiChartOverlay.detectPrimaryMetric(spec) != overlayMetric
+            spec.xAxis.format == ChartValueFormat.TIME_OF_DAY
         ) {
-            ColmiChartOverlay.loadAsync(context, device, overlayMetric, minX.toLong(), maxX.toLong()) { overlayData ->
-                if (gen != overlayGeneration || overlayData == null || overlayData.samples.isEmpty()) {
-                    return@loadAsync
+            ColmiChartOverlay.loadMultipleAsync(context, device, overlayMetrics, minX.toLong(), maxX.toLong()) { loadedOverlays ->
+                if (gen != overlayGeneration || loadedOverlays.isEmpty()) {
+                    broadcastCorrelation(context, "")
+                    return@loadMultipleAsync
                 }
-                val merged = ColmiChartOverlay.buildOverlaySpec(spec, overlayData)
+                val styleMap = loadedOverlays.associate { it.metric to ColmiChartPrefs.getOverlayLineStyle(context, it.metric) }
+                val merged = ColmiChartOverlay.buildMultiOverlaySpec(spec, loadedOverlays, styleMap)
                 if (merged.endYAxis != null) {
                     overlayActive = true
-                    val wrapped = ColmiChartOverlay.wrapSelection(baseSelector, overlayData)
+                    val wrapped = ColmiChartOverlay.wrapMultiSelection(baseSelector, loadedOverlays)
                     lastWrappedSelector = wrapped
                     selectionContent = wrapped
                     applySpecToChart(merged)
-                    axisRight.textColor = overlayData.color
+                    axisRight.textColor = if (loadedOverlays.size == 1) loadedOverlays.first().color else theme.textColor
                     legend.isEnabled = true
                     legend.textColor = theme.textColor
                     legend.isWordWrapEnabled = true
@@ -251,9 +255,21 @@ class GbChartView @JvmOverloads constructor(
                     legend.entries = customEntries
                     notifyDataSetChanged()
                     invalidate()
+                    val corr = ColmiChartOverlay.computeOverlayCorrelationSummary(spec, loadedOverlays).orEmpty()
+                    broadcastCorrelation(context, corr)
+                } else {
+                    broadcastCorrelation(context, "")
                 }
             }
+        } else {
+            broadcastCorrelation(context, "")
         }
+    }
+
+    private fun broadcastCorrelation(ctx: Context, summary: String) {
+        val intent = android.content.Intent(ColmiChartOverlay.ACTION_OVERLAY_CORRELATION)
+        intent.putExtra(ColmiChartOverlay.EXTRA_CORRELATION_SUMMARY, summary)
+        androidx.localbroadcastmanager.content.LocalBroadcastManager.getInstance(ctx).sendBroadcast(intent)
     }
 
     private fun applySpecToChart(spec: ChartSpec) {

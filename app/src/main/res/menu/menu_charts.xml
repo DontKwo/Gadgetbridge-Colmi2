@@ -27,9 +27,9 @@
         app:iconTint="?attr/actionmenu_icon_color"
         app:showAsAction="never" />
     <item
-        android:id="@+id/charts_display_style"
-        android:icon="@drawable/ic_tune"
-        android:title="@string/colmi_chart_display_menu"
+        android:id="@+id/charts_health_analysis"
+        android:icon="@drawable/ic_health"
+        android:title="@string/colmi_analysis_title"
         app:iconTint="?attr/actionmenu_icon_color"
         app:showAsAction="never" />
     <item

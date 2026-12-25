@@ -10,6 +10,8 @@ import nodomain.freeyourgadget.gadgetbridge.activities.charts.spec.ChartSpec
 import nodomain.freeyourgadget.gadgetbridge.activities.charts.spec.ChartValueFormat
 import nodomain.freeyourgadget.gadgetbridge.activities.charts.spec.LineCurve
 import nodomain.freeyourgadget.gadgetbridge.activities.charts.spec.SeriesStyle
+import nodomain.freeyourgadget.gadgetbridge.model.ActivityUser
+import nodomain.freeyourgadget.gadgetbridge.model.ColmiPersonalMetrics
 import nodomain.freeyourgadget.gadgetbridge.model.TemperatureUnit
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -17,6 +19,7 @@ import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import java.time.LocalDate
 
 class ColmiChartAndRangesTest {
 
@@ -158,5 +161,101 @@ class ColmiChartAndRangesTest {
         val sel = wrapped(280.0)
         assertEquals(1, sel.rows.size)
         assertTrue(sel.rows.first().text.contains("450 steps"))
+    }
+
+    @Test
+    fun multiOverlayNormalizesAxisAndAppliesPerOverlayLineStyles() {
+        val stepsOv = ColmiChartOverlay.OverlayData(
+            metric = ColmiChartPrefs.OverlayMetric.STEPS,
+            label = "Steps (interval)",
+            unit = "steps",
+            color = Color.CYAN,
+            format = ChartValueFormat.INTEGER,
+            samples = listOf(
+                ColmiChartOverlay.OverlaySample(100L, 100.0),
+                ColmiChartOverlay.OverlaySample(300L, 500.0),
+            ),
+        )
+        val spo2Ov = ColmiChartOverlay.OverlayData(
+            metric = ColmiChartPrefs.OverlayMetric.SPO2,
+            label = "SpO2",
+            unit = "%",
+            color = Color.BLUE,
+            format = ChartValueFormat.INTEGER,
+            samples = listOf(
+                ColmiChartOverlay.OverlaySample(100L, 96.0),
+                ColmiChartOverlay.OverlaySample(300L, 99.0),
+            ),
+        )
+        val styles = mapOf(
+            ColmiChartPrefs.OverlayMetric.STEPS to ColmiChartPrefs.LineStyle.DOTS_ONLY,
+            ColmiChartPrefs.OverlayMetric.SPO2 to ColmiChartPrefs.LineStyle.POLYNOMIAL,
+        )
+        val merged = ColmiChartOverlay.buildMultiOverlaySpec(baseSpec, listOf(stepsOv, spo2Ov), styles)
+        assertEquals(3, merged.series.size)
+        assertEquals("%", merged.endYAxis?.unit)
+        val s1 = merged.series[1].style as SeriesStyle.Line
+        val s2 = merged.series[2].style as SeriesStyle.Line
+        assertFalse(s1.showLine)
+        assertTrue(s1.showPoints)
+        assertTrue(s2.showLine)
+        assertEquals(LineCurve.SMOOTH, s2.curve)
+
+        val sel = ColmiChartOverlay.wrapMultiSelection(null, listOf(stepsOv, spo2Ov))(290.0)
+        assertEquals(2, sel.rows.size)
+        assertTrue(sel.rows[0].text.contains("500 steps"))
+        assertTrue(sel.rows[1].text.contains("99 %"))
+    }
+
+    @Test
+    fun personalMetricsConvertsImperialAndEstimatesStepLength() {
+        val fi = ColmiPersonalMetrics.cmToFeetInches(178)
+        assertEquals(5, fi.feet)
+        assertEquals(10, fi.inches)
+        assertEquals(178, ColmiPersonalMetrics.feetInchesToCm(5, 10))
+        assertEquals(75, ColmiPersonalMetrics.lbsToKg(165))
+        assertEquals(165, ColmiPersonalMetrics.kgToLbs(75))
+
+        val maleCm = ColmiPersonalMetrics.estimateDefaultStepLengthCm(180, 78, ActivityUser.GENDER_MALE, 28)
+        val seniorCm = ColmiPersonalMetrics.estimateDefaultStepLengthCm(180, 78, ActivityUser.GENDER_MALE, 80)
+        assertTrue(maleCm in 70..80)
+        assertTrue(seniorCm < maleCm)
+    }
+
+    @Test
+    fun healthAnalyzerDetectsStrongCorrelationAndCrossMetricTrends() {
+        val corr = ColmiHealthAnalyzer.pearsonCorrelation(
+            listOf(10.0, 20.0, 30.0, 40.0, 50.0),
+            listOf(65.0, 72.0, 81.0, 90.0, 102.0),
+        )
+        assertNotNull(corr)
+        assertTrue(corr!!.r > 0.98)
+        assertTrue(corr.strength.contains("strong positive"))
+        assertNull(ColmiHealthAnalyzer.pearsonCorrelation(listOf(1.0, 2.0), listOf(3.0, 4.0)))
+
+        val paired = ColmiHealthAnalyzer.pairTimeSeries(
+            listOf(100L to 65.0, 500L to 80.0, 900L to 95.0, 1300L to 110.0),
+            listOf(120L to 20.0, 520L to 120.0, 910L to 240.0, 1280L to 380.0),
+        )
+        assertEquals(4, paired.first.size)
+
+        val d0 = LocalDate.of(2026, 12, 1)
+        val days = (0 until 6).map { i ->
+            ColmiHealthAnalyzer.DailyAggregate(
+                date = d0.plusDays(i.toLong()),
+                steps = 3000 + i * 1800,
+                sleepHours = 6.0 + i * 0.3,
+                hrAvg = 68.0 + i * 4.0,
+                restingHr = 64.0 - i * 1.5,
+                spo2Avg = 98.0,
+                spo2Min = 96,
+                tempAvgC = 33.2,
+                stressAvg = 55.0 - i * 6.0,
+                hrvAvg = 38.0 + i * 5.0,
+            )
+        }
+        val pairs = ColmiHealthAnalyzer.findCrossMetricCorrelations(days)
+        assertTrue(pairs.any { it.title == "Steps vs Avg Heart Rate" && it.stats.r > 0.9 })
+        assertTrue(pairs.any { it.title == "Stress vs HRV" && it.stats.r < -0.9 })
     }
 }

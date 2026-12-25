@@ -36,6 +36,8 @@ object ColmiChartOverlay {
 
     private const val OVERLAY_KEY_PREFIX = "overlay_"
     private const val MAX_MATCH_DELTA_SEC = 900L
+    const val ACTION_OVERLAY_CORRELATION = "nodomain.freeyourgadget.gadgetbridge.COLMI_OVERLAY_CORRELATION"
+    const val EXTRA_CORRELATION_SUMMARY = "extra_correlation_summary"
 
     private const val COLOR_STEPS = 0xFF26A69A.toInt()       // Teal
     private const val COLOR_HR = 0xFFF43F5E.toInt()          // Rose
@@ -43,6 +45,19 @@ object ColmiChartOverlay {
     private const val COLOR_TEMP = 0xFFF59E0B.toInt()        // Amber
     private const val COLOR_STRESS = 0xFFA855F7.toInt()      // Violet
     private const val COLOR_HRV = 0xFF10B981.toInt()         // Emerald
+
+    @JvmStatic
+    fun colorForMetric(metric: ColmiChartPrefs.OverlayMetric): Int {
+        return when (metric) {
+            ColmiChartPrefs.OverlayMetric.STEPS -> COLOR_STEPS
+            ColmiChartPrefs.OverlayMetric.HEART_RATE -> COLOR_HR
+            ColmiChartPrefs.OverlayMetric.SPO2 -> COLOR_SPO2
+            ColmiChartPrefs.OverlayMetric.TEMPERATURE -> COLOR_TEMP
+            ColmiChartPrefs.OverlayMetric.STRESS -> COLOR_STRESS
+            ColmiChartPrefs.OverlayMetric.HRV -> COLOR_HRV
+            ColmiChartPrefs.OverlayMetric.NONE -> COLOR_STEPS
+        }
+    }
 
     private val loaderExecutor = Executors.newSingleThreadExecutor { r ->
         Thread(r, "ColmiChartOverlayLoader").apply { isDaemon = true }
@@ -79,79 +94,134 @@ object ColmiChartOverlay {
 
     @JvmStatic
     fun buildOverlaySpec(baseSpec: ChartSpec, overlay: OverlayData): ChartSpec {
-        if (overlay.metric == ColmiChartPrefs.OverlayMetric.NONE ||
-            overlay.samples.isEmpty() ||
+        return buildMultiOverlaySpec(baseSpec, listOf(overlay), emptyMap())
+    }
+
+    @JvmStatic
+    fun buildMultiOverlaySpec(
+        baseSpec: ChartSpec,
+        overlays: List<OverlayData>,
+        lineStyles: Map<ColmiChartPrefs.OverlayMetric, ColmiChartPrefs.LineStyle> = emptyMap(),
+    ): ChartSpec {
+        if (overlays.isEmpty() ||
             baseSpec.isEmpty ||
             baseSpec.endYAxis != null ||
             baseSpec.xAxis.format != ChartValueFormat.TIME_OF_DAY
         ) {
             return baseSpec
         }
-        if (detectPrimaryMetric(baseSpec) == overlay.metric) {
-            return baseSpec
-        }
-
+        val primary = detectPrimaryMetric(baseSpec)
         val minX = baseSpec.xAxis.minimum ?: Double.NEGATIVE_INFINITY
         val maxX = baseSpec.xAxis.maximum ?: Double.POSITIVE_INFINITY
-        val clipped = overlay.samples
-            .filter { it.tsSec.toDouble() in minX..maxX }
-            .sortedBy { it.tsSec }
-        if (clipped.isEmpty()) {
-            return baseSpec
+
+        val valid = overlays.filter { ov ->
+            ov.metric != ColmiChartPrefs.OverlayMetric.NONE &&
+                ov.metric != primary &&
+                ov.samples.any { it.tsSec.toDouble() in minX..maxX }
+        }.take(ColmiChartPrefs.MAX_ACTIVE_OVERLAYS)
+        if (valid.isEmpty()) return baseSpec
+
+        val normalizeToPercent = valid.size > 1
+        val addedSeries = mutableListOf<ChartSeries>()
+        var singleRange: Pair<Double, Double>? = null
+
+        for (ov in valid) {
+            val clipped = ov.samples
+                .filter { it.tsSec.toDouble() in minX..maxX }
+                .sortedBy { it.tsSec }
+            val rawMin = clipped.minOf { it.value }
+            val rawMax = clipped.maxOf { it.value }
+            val span = (rawMax - rawMin).coerceAtLeast(1e-6)
+
+            val points = clipped.map { sample ->
+                val y = if (normalizeToPercent) {
+                    if (rawMax == rawMin) 50.0 else ((sample.value - rawMin) * 100.0 / span)
+                } else {
+                    sample.value
+                }
+                ChartPoint(sample.tsSec.toDouble(), y)
+            }
+
+            if (!normalizeToPercent) {
+                singleRange = computeRightAxisBounds(ov.metric, ov.format, rawMin, rawMax)
+            }
+
+            val maxGap = when (ov.metric) {
+                ColmiChartPrefs.OverlayMetric.STEPS -> 960.0
+                ColmiChartPrefs.OverlayMetric.HEART_RATE -> 1200.0
+                ColmiChartPrefs.OverlayMetric.SPO2 -> 1800.0
+                ColmiChartPrefs.OverlayMetric.STRESS -> 3600.0
+                ColmiChartPrefs.OverlayMetric.TEMPERATURE -> 3600.0
+                ColmiChartPrefs.OverlayMetric.HRV -> 7200.0
+                ColmiChartPrefs.OverlayMetric.NONE -> null
+            }
+
+            val ovStylePref = lineStyles[ov.metric] ?: ColmiChartPrefs.LineStyle.DEFAULT
+            val fillAllowed = ov.metric == ColmiChartPrefs.OverlayMetric.STEPS && !normalizeToPercent
+            val seriesStyle = when (ovStylePref) {
+                ColmiChartPrefs.LineStyle.DOTS_ONLY -> SeriesStyle.Line(
+                    color = ov.color,
+                    curve = LineCurve.STRAIGHT,
+                    filled = false,
+                    showPoints = true,
+                    showLine = false,
+                    maxGap = maxGap,
+                )
+                ColmiChartPrefs.LineStyle.POLYNOMIAL -> SeriesStyle.Line(
+                    color = ov.color,
+                    curve = LineCurve.SMOOTH,
+                    filled = fillAllowed,
+                    fillBase = if (fillAllowed) 0.0 else null,
+                    showPoints = true,
+                    showLine = true,
+                    maxGap = maxGap,
+                )
+                ColmiChartPrefs.LineStyle.LINEAR, ColmiChartPrefs.LineStyle.DEFAULT -> SeriesStyle.Line(
+                    color = ov.color,
+                    curve = LineCurve.STRAIGHT,
+                    filled = fillAllowed,
+                    fillBase = if (fillAllowed) 0.0 else null,
+                    showPoints = true,
+                    showLine = true,
+                    maxGap = maxGap,
+                )
+            }
+
+            addedSeries.add(
+                ChartSeries(
+                    key = "$OVERLAY_KEY_PREFIX${ov.metric.prefValue}",
+                    label = ov.label,
+                    points = points,
+                    style = seriesStyle,
+                    axis = AxisSide.END,
+                )
+            )
         }
 
-        val points = clipped.map { ChartPoint(it.tsSec.toDouble(), it.value) }
-        val maxGap = when (overlay.metric) {
-            ColmiChartPrefs.OverlayMetric.STEPS -> 960.0
-            ColmiChartPrefs.OverlayMetric.HEART_RATE -> 1200.0
-            ColmiChartPrefs.OverlayMetric.SPO2 -> 1800.0
-            ColmiChartPrefs.OverlayMetric.STRESS -> 3600.0
-            ColmiChartPrefs.OverlayMetric.TEMPERATURE -> 3600.0
-            ColmiChartPrefs.OverlayMetric.HRV -> 7200.0
-            ColmiChartPrefs.OverlayMetric.NONE -> null
-        }
-        val style = if (overlay.metric == ColmiChartPrefs.OverlayMetric.STEPS) {
-            SeriesStyle.Line(
-                color = overlay.color,
-                curve = LineCurve.STRAIGHT,
-                filled = true,
-                fillBase = 0.0,
-                showPoints = true,
-                showLine = true,
-                maxGap = maxGap,
+        val endAxis = if (normalizeToPercent) {
+            AxisSpec(
+                format = ChartValueFormat.INTEGER,
+                minimum = 0.0,
+                maximum = 100.0,
+                unit = "%",
+                showLabels = true,
+                showGrid = false,
             )
         } else {
-            SeriesStyle.Line(
-                color = overlay.color,
-                curve = LineCurve.STRAIGHT,
-                filled = false,
-                showPoints = true,
-                showLine = true,
-                maxGap = maxGap,
+            val ov = valid.first()
+            val (axisMin, axisMax) = singleRange!!
+            AxisSpec(
+                format = ov.format,
+                minimum = axisMin,
+                maximum = axisMax,
+                unit = ov.unit.takeIf { it.isNotBlank() },
+                showLabels = true,
+                showGrid = false,
             )
         }
 
-        val dataMin = points.minOf { it.y }
-        val dataMax = points.maxOf { it.y }
-        val (axisMin, axisMax) = computeRightAxisBounds(overlay.metric, overlay.format, dataMin, dataMax)
-
-        val overlaySeries = ChartSeries(
-            key = "$OVERLAY_KEY_PREFIX${overlay.metric.prefValue}",
-            label = overlay.label,
-            points = points,
-            style = style,
-            axis = AxisSide.END,
-        )
-        val endAxis = AxisSpec(
-            format = overlay.format,
-            minimum = axisMin,
-            maximum = axisMax,
-            unit = overlay.unit.takeIf { it.isNotBlank() },
-            showLabels = true,
-            showGrid = false,
-        )
         return baseSpec.copy(
-            series = baseSpec.series + overlaySeries,
+            series = baseSpec.series + addedSeries,
             endYAxis = endAxis,
         )
     }
@@ -219,25 +289,95 @@ object ColmiChartOverlay {
         baseSelector: ((Double) -> ChartSelection)?,
         overlay: OverlayData,
     ): (Double) -> ChartSelection {
+        return wrapMultiSelection(baseSelector, listOf(overlay))
+    }
+
+    @JvmStatic
+    fun wrapMultiSelection(
+        baseSelector: ((Double) -> ChartSelection)?,
+        overlays: List<OverlayData>,
+    ): (Double) -> ChartSelection {
         return { x ->
             val base = baseSelector?.invoke(x)
             val tsSec = Math.round(x)
-            val match = findNearestSample(overlay.samples, tsSec)
-            if (match == null) {
-                base ?: ChartSelection("", emptyList(), "")
-            } else {
-                val formatted = "${overlay.metric.shortLabel}: ${formatValue(overlay.metric, match.value, overlay.unit)}"
-                val row = ChartSelection.Row(overlay.color, formatted)
-                if (base == null) {
-                    ChartSelection("", listOf(row), formatted)
-                } else {
-                    ChartSelection(
-                        title = base.title,
-                        rows = base.rows + row,
-                        description = if (base.description.isBlank()) formatted else "${base.description} $formatted.",
-                    )
-                }
+            val extraRows = mutableListOf<ChartSelection.Row>()
+            val extraDesc = mutableListOf<String>()
+            for (ov in overlays) {
+                val match = findNearestSample(ov.samples, tsSec) ?: continue
+                val formatted = "${ov.metric.shortLabel}: ${formatValue(ov.metric, match.value, ov.unit)}"
+                extraRows.add(ChartSelection.Row(ov.color, formatted))
+                extraDesc.add(formatted)
             }
+            if (extraRows.isEmpty()) {
+                base ?: ChartSelection("", emptyList(), "")
+            } else if (base == null) {
+                ChartSelection("", extraRows, extraDesc.joinToString("; "))
+            } else {
+                val combinedDesc = (listOfNotNull(base.description.takeIf { it.isNotBlank() }) + extraDesc).joinToString(" ")
+                ChartSelection(base.title, base.rows + extraRows, combinedDesc)
+            }
+        }
+    }
+
+    @JvmStatic
+    fun computeOverlayCorrelationSummary(
+        baseSpec: ChartSpec,
+        overlays: List<OverlayData>,
+    ): String? {
+        if (baseSpec.isEmpty || overlays.isEmpty()) return null
+        val primarySeries = baseSpec.series
+            .filter { it.axis == AxisSide.START && !it.key.startsWith(OVERLAY_KEY_PREFIX) }
+            .firstOrNull { it.points.isNotEmpty() } ?: return null
+        val primaryLabel = primarySeries.label.ifBlank { detectPrimaryMetric(baseSpec)?.shortLabel ?: "Primary" }
+        val primaryPairs = primarySeries.points
+            .filter { !(primarySeries.key == "hr" && it.y <= 0.0) }
+            .map { Math.round(it.x) to it.y }
+
+        val snippets = mutableListOf<String>()
+        for (ov in overlays) {
+            val ovPairs = ov.samples.map { it.tsSec to it.value }
+            val (xs, ys) = ColmiHealthAnalyzer.pairTimeSeries(primaryPairs, ovPairs, MAX_MATCH_DELTA_SEC)
+            val stats = ColmiHealthAnalyzer.pearsonCorrelation(xs, ys)
+            if (stats != null) {
+                snippets.add(
+                    String.format(
+                        Locale.US,
+                        "%s vs %s: %s (r=%+.2f, n=%d)",
+                        primaryLabel,
+                        ov.metric.shortLabel,
+                        stats.strength,
+                        stats.r,
+                        stats.n,
+                    )
+                )
+            } else {
+                snippets.add("${primaryLabel} vs ${ov.metric.shortLabel}: ${xs.size} overlapping pts (need 4+)")
+            }
+        }
+        return snippets.joinToString("  |  ")
+    }
+
+    @JvmStatic
+    fun loadMultipleAsync(
+        context: Context,
+        device: GBDevice,
+        metrics: List<ColmiChartPrefs.OverlayMetric>,
+        startSec: Long,
+        endSec: Long,
+        callback: (List<OverlayData>) -> Unit,
+    ) {
+        val requested = metrics.filter { it != ColmiChartPrefs.OverlayMetric.NONE }
+            .distinct()
+            .take(ColmiChartPrefs.MAX_ACTIVE_OVERLAYS)
+        if (requested.isEmpty()) {
+            callback(emptyList())
+            return
+        }
+        val appContext = context.applicationContext
+        loaderExecutor.execute {
+            val loaded = requested.mapNotNull { m -> loadSync(appContext, device, m, startSec, endSec) }
+                .filter { it.samples.isNotEmpty() }
+            mainHandler.post { callback(loaded) }
         }
     }
 

@@ -5,6 +5,14 @@
         android:key="pref_category_activity_personal"
         android:title="@string/activity_prefs_about_you">
 
+        <SwitchPreferenceCompat
+            android:defaultValue="true"
+            android:icon="@drawable/ic_straighten"
+            android:key="about_you_use_imperial"
+            android:layout="@layout/preference_checkbox"
+            android:summary="@string/colmi_about_use_imperial_summary"
+            android:title="@string/colmi_about_use_imperial_title" />
+
         <EditTextPreference
             android:key="mi_user_alias"
             android:maxLength="17"
@@ -27,30 +35,23 @@
             android:title="@string/activity_prefs_gender"
             app:useSimpleSummaryProvider="true" />
 
-        <!--TODO: support localized heights and weights -->
-        <EditTextPreference
+        <Preference
             android:icon="@drawable/ic_height"
-            android:inputType="number"
             android:key="activity_user_height_cm"
-            android:maxLength="3"
-            android:title="@string/activity_prefs_height_cm"
-            app:useSimpleSummaryProvider="true" />
+            android:persistent="false"
+            android:title="@string/colmi_about_height_title" />
 
-        <EditTextPreference
+        <Preference
             android:icon="@drawable/ic_weight"
-            android:inputType="number"
             android:key="activity_user_weight_kg"
-            android:maxLength="3"
-            android:title="@string/activity_prefs_weight_kg"
-            app:useSimpleSummaryProvider="true" />
+            android:persistent="false"
+            android:title="@string/colmi_about_weight_title" />
 
-        <EditTextPreference
+        <Preference
             android:icon="@drawable/ic_footprint"
-            android:inputType="number"
             android:key="activity_user_step_length_cm"
-            android:maxLength="3"
-            android:title="@string/activity_prefs_step_length_cm"
-            app:useSimpleSummaryProvider="true" />
+            android:persistent="false"
+            android:title="@string/colmi_about_step_length_title" />
 
     </PreferenceCategory>
 
@@ -58,13 +59,11 @@
         android:key="pref_category_targets"
         android:title="@string/activity_prefs_goals">
 
-        <EditTextPreference
+        <Preference
             android:icon="@drawable/ic_monitor_weight"
-            android:inputType="number"
             android:key="activity_user_goal_weight_kg"
-            android:maxLength="3"
-            android:title="@string/activity_prefs_target_weight_kg"
-            app:useSimpleSummaryProvider="true" />
+            android:persistent="false"
+            android:title="@string/colmi_about_goal_weight_title" />
 
         <EditTextPreference
             android:icon="@drawable/ic_steps"
@@ -92,14 +91,11 @@
             android:title="@string/activity_prefs_goal_active_calories_burnt"
             app:useSimpleSummaryProvider="true" />
 
-        <EditTextPreference
+        <Preference
             android:icon="@drawable/ic_distance"
-            android:defaultValue="5000"
-            android:inputType="number"
             android:key="activity_user_distance_meters"
-            android:maxLength="5"
-            android:title="@string/activity_prefs_distance_meters"
-            app:useSimpleSummaryProvider="true" />
+            android:persistent="false"
+            android:title="@string/colmi_about_distance_goal_title" />
 
         <EditTextPreference
             android:icon="@drawable/ic_cardio_load"

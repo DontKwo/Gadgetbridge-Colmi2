@@ -29,6 +29,18 @@
                 android:layout_gravity="top" />
         </LinearLayout>
 
+        <TextView
+            android:id="@+id/charts_correlation_banner"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="?attr/datestep_row_bg"
+            android:paddingStart="16dp"
+            android:paddingTop="6dp"
+            android:paddingEnd="16dp"
+            android:paddingBottom="6dp"
+            android:textSize="12.5sp"
+            android:visibility="gone" />
+
         <FrameLayout
             android:layout_width="match_parent"
             android:layout_height="0dp"

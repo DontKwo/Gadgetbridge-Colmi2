@@ -19,6 +19,11 @@ object ColmiChartPrefs {
     const val PREF_CHART_LINE_STYLE = "colmi_chart_line_style"
     const val PREF_CHART_AUTO_ZOOM_Y = "colmi_chart_auto_zoom_y"
     const val PREF_CHART_OVERLAY_METRIC = "colmi_chart_overlay_metric"
+    const val PREF_OVERLAY_REMEMBER = "colmi_chart_overlay_remember"
+    const val PREF_OVERLAY_DEFAULT = "colmi_chart_overlay_default"
+    private const val PREF_CHART_OVERLAYS_PREFIX = "colmi_chart_overlays_"
+    private const val PREF_OVERLAY_STYLE_PREFIX = "colmi_overlay_style_"
+    const val MAX_ACTIVE_OVERLAYS = 2
 
     enum class OverlayMetric(
         val prefValue: String,
@@ -42,21 +47,122 @@ object ColmiChartPrefs {
     }
 
     @JvmStatic
-    fun getOverlayMetric(context: Context): OverlayMetric {
+    fun isRememberOverlaysPerChart(context: Context? = null): Boolean {
+        val prefs = try {
+            GBApplication.getPrefs()
+        } catch (_: Exception) {
+            return true
+        }
+        return prefs.getBoolean(PREF_OVERLAY_REMEMBER, true)
+    }
+
+    @JvmStatic
+    fun getDefaultOverlayMetric(context: Context? = null): OverlayMetric {
         val prefs = try {
             GBApplication.getPrefs()
         } catch (_: Exception) {
             null
         }
-        return OverlayMetric.fromPref(prefs?.getString(PREF_CHART_OVERLAY_METRIC, OverlayMetric.NONE.prefValue))
+        return OverlayMetric.fromPref(prefs?.getString(PREF_OVERLAY_DEFAULT, OverlayMetric.NONE.prefValue))
+    }
+
+    @JvmStatic
+    fun normalizeChartKey(rawKey: String?): String {
+        val cleaned = rawKey?.lowercase(java.util.Locale.ROOT)?.trim().orEmpty()
+        return when {
+            cleaned.isEmpty() -> "default"
+            cleaned.contains("heart") || cleaned == "hr" || cleaned == "activity" || cleaned == "livestats" -> "heart_rate"
+            cleaned.contains("step") || cleaned == "calories" || cleaned == "activitylist" -> "steps"
+            cleaned.contains("spo2") -> "spo2"
+            cleaned.contains("temp") -> "temperature"
+            cleaned.contains("stress") -> "stress"
+            cleaned.contains("hrv") -> "hrv"
+            cleaned.contains("sleep") -> "sleep"
+            else -> cleaned.replace(Regex("[^a-z0-9_]"), "_")
+        }
+    }
+
+    @JvmStatic
+    fun getOverlaysForChart(context: Context?, chartKey: String?): List<OverlayMetric> {
+        val prefs = try {
+            GBApplication.getPrefs()
+        } catch (_: Exception) {
+            return emptyList()
+        }
+        val key = PREF_CHART_OVERLAYS_PREFIX + normalizeChartKey(chartKey)
+        val raw = prefs.getString(key, null)
+        if (raw != null) {
+            if (raw.isBlank()) return emptyList()
+            return raw.split(',')
+                .mapNotNull { token -> OverlayMetric.fromPref(token.trim()).takeIf { it != OverlayMetric.NONE } }
+                .distinct()
+                .take(MAX_ACTIVE_OVERLAYS)
+        }
+        val fallbackDefault = getDefaultOverlayMetric(context)
+        return if (fallbackDefault != OverlayMetric.NONE) listOf(fallbackDefault) else emptyList()
+    }
+
+    @JvmStatic
+    fun setOverlaysForChart(chartKey: String?, metrics: List<OverlayMetric>) {
+        val prefs = try {
+            GBApplication.getPrefs().getPreferences()
+        } catch (_: Exception) {
+            return
+        }
+        val key = PREF_CHART_OVERLAYS_PREFIX + normalizeChartKey(chartKey)
+        val serialized = metrics.filter { it != OverlayMetric.NONE }
+            .distinct()
+            .take(MAX_ACTIVE_OVERLAYS)
+            .joinToString(",") { it.prefValue }
+        prefs.edit().putString(key, serialized).apply()
+    }
+
+    @JvmStatic
+    fun clearTransientOverlays() {
+        val prefs = try {
+            GBApplication.getPrefs().getPreferences()
+        } catch (_: Exception) {
+            return
+        }
+        val editor = prefs.edit()
+        for (k in prefs.all.keys) {
+            if (k.startsWith(PREF_CHART_OVERLAYS_PREFIX)) {
+                editor.remove(k)
+            }
+        }
+        editor.remove(PREF_CHART_OVERLAY_METRIC)
+        editor.apply()
+    }
+
+    @JvmStatic
+    fun getOverlayLineStyle(context: Context?, metric: OverlayMetric): LineStyle {
+        val prefs = try {
+            GBApplication.getPrefs()
+        } catch (_: Exception) {
+            return LineStyle.DEFAULT
+        }
+        val raw = prefs.getString(PREF_OVERLAY_STYLE_PREFIX + metric.prefValue, LineStyle.DEFAULT.prefValue)
+        return LineStyle.fromPref(raw)
+    }
+
+    @JvmStatic
+    fun setOverlayLineStyle(metric: OverlayMetric, style: LineStyle) {
+        val prefs = try {
+            GBApplication.getPrefs().getPreferences()
+        } catch (_: Exception) {
+            return
+        }
+        prefs.edit().putString(PREF_OVERLAY_STYLE_PREFIX + metric.prefValue, style.prefValue).apply()
+    }
+
+    @JvmStatic
+    fun getOverlayMetric(context: Context): OverlayMetric {
+        return getOverlaysForChart(context, "default").firstOrNull() ?: OverlayMetric.NONE
     }
 
     @JvmStatic
     fun setOverlayMetric(metric: OverlayMetric) {
-        GBApplication.getPrefs().getPreferences()
-            .edit()
-            .putString(PREF_CHART_OVERLAY_METRIC, metric.prefValue)
-            .apply()
+        setOverlaysForChart("default", if (metric == OverlayMetric.NONE) emptyList() else listOf(metric))
     }
 
     enum class LineStyle(val prefValue: String) {
