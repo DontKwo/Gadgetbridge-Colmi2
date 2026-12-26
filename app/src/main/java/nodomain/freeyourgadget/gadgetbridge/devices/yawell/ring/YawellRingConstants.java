@@ -132,6 +132,10 @@ public class YawellRingConstants {
     public static final String TEST_ACTION_WAVE_TEST_STOP = "wave_test_stop";
     public static final String TEST_ACTION_HYBRID_TEST_START = "hybrid_test_start";
     public static final String TEST_ACTION_HYBRID_TEST_STOP = "hybrid_test_stop";
+    public static final String TEST_ACTION_LAB_RECORD_START = "lab_record_start";
+    public static final String TEST_ACTION_LAB_RECORD_STOP = "lab_record_stop";
+    public static final String EXTRA_LAB_LABEL = "colmi_lab_label";
+    public static final String EXTRA_LAB_SESSION_ID = "colmi_lab_session_id";
     public static final String TEST_ACTION_FORCE_STOP_SENSORS = "force_stop_sensors";
     public static final String TEST_ACTION_REBOOT_RING = "reboot_ring";
 

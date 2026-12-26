@@ -6,6 +6,8 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Typeface
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
@@ -48,6 +50,9 @@ class ColmiGestureActivity : AbstractGBActivity() {
     private lateinit var instructionsText: TextView
     private lateinit var logText: TextView
     private lateinit var toggleTestBtn: MaterialButton
+    private lateinit var labRecordBtn: MaterialButton
+    private lateinit var labStatusText: TextView
+    private lateinit var labLabelSpinner: Spinner
     private lateinit var modeGroup: RadioGroup
     private lateinit var waveRadio: RadioButton
     private lateinit var hybridRadio: RadioButton
@@ -55,6 +60,26 @@ class ColmiGestureActivity : AbstractGBActivity() {
 
     private val eventLog = ArrayDeque<String>()
     private var testModeRunning = false
+    private var labRecording = false
+    private var labStartMs = 0L
+    private var labSamples = 0
+    private var labWaves = 0
+    private var labSelectedLabel = "idle_walk"
+    private val labHandler = Handler(Looper.getMainLooper())
+    private val labTickRunnable = object : Runnable {
+        override fun run() {
+            if (!labRecording) return
+            val elapsedMs = System.currentTimeMillis() - labStartMs
+            val remainingSec = ((LAB_BATCH_DURATION_MS - elapsedMs) / 1000.0).coerceAtLeast(0.0)
+            if (elapsedMs >= LAB_BATCH_DURATION_MS) {
+                setLabRecording(false)
+                return
+            }
+            labRecordBtn.text = String.format(Locale.US, "Stop Recording (%.0fs left)", remainingSec)
+            labStatusText.text = "Recording [$labSelectedLabel]: $labSamples accel samples | $labWaves 0x02 waves"
+            labHandler.postDelayed(this, 250L)
+        }
+    }
     private var activeTestMode = ColmiGesturePrefs.MODE_WAVE_02
     private val dateFormat = DateFormat.getTimeInstance(DateFormat.MEDIUM)
     private var hasPrevSample = false
@@ -71,6 +96,9 @@ class ColmiGestureActivity : AbstractGBActivity() {
                 YawellRingConstants.ACTION_COLMI_RAW_SENSOR -> {
                     val subtype = intent.getIntExtra(YawellRingConstants.EXTRA_RAW_SUBTYPE, -1)
                     if (subtype != 0x03) return
+                    if (labRecording) {
+                        labSamples++
+                    }
                     val nowMs = intent.getLongExtra(YawellRingConstants.EXTRA_RAW_TIMESTAMP, System.currentTimeMillis())
                     val x = intent.getIntExtra(YawellRingConstants.EXTRA_RAW_X, 0) / ColmiPacketDecoder.ACCEL_COUNTS_PER_G
                     val y = intent.getIntExtra(YawellRingConstants.EXTRA_RAW_Y, 0) / ColmiPacketDecoder.ACCEL_COUNTS_PER_G
@@ -113,6 +141,13 @@ class ColmiGestureActivity : AbstractGBActivity() {
                     val summary = intent.getStringExtra(YawellRingConstants.EXTRA_GESTURE_ACTION_SUMMARY).orEmpty()
                     val ts = intent.getLongExtra(YawellRingConstants.EXTRA_RAW_TIMESTAMP, System.currentTimeMillis())
 
+                    if (ev == "LAB_WAVE" && labRecording) {
+                        labWaves++
+                        labStatusText.text = "Recording [$labSelectedLabel]: $labSamples accel samples | $labWaves 0x02 waves"
+                        appendLog("${dateFormat.format(Date(ts))}  [LAB 0x02] $summary")
+                        return
+                    }
+
                     stateText.text = if (spell.isNotEmpty() && spell != "None") {
                         "State: $st ($ev · $spell)"
                     } else {
@@ -126,7 +161,12 @@ class ColmiGestureActivity : AbstractGBActivity() {
                     if (addr != null && addr != device.address) return
                     val reason = intent.getStringExtra(YawellRingConstants.EXTRA_RAW_STOP_REASON) ?: "Stopped"
                     testModeRunning = false
+                    if (labRecording) {
+                        labRecording = false
+                        labHandler.removeCallbacks(labTickRunnable)
+                    }
                     updateToggleUi()
+                    updateLabUi()
                     stateText.text = "State: IDLE ($reason)"
                     appendLog("${dateFormat.format(Date())}  [$reason]")
                 }
@@ -409,6 +449,80 @@ class ColmiGestureActivity : AbstractGBActivity() {
         spellConfigCard.addView(spellConfigOuter)
         container.addView(spellConfigCard)
 
+        val labCard = MaterialCardView(this).apply {
+            radius = 12 * dp
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply { bottomMargin = gap }
+        }
+        val labBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, (12 * dp).toInt(), pad, (12 * dp).toInt())
+        }
+        val labContent = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+            setPadding(0, (8 * dp).toInt(), 0, 0)
+        }
+        val labTitle = TextView(this).apply {
+            text = "Calibration Lab: Record Real Motions (+)"
+            textSize = 14f
+            setTypeface(null, Typeface.BOLD)
+            setOnClickListener {
+                val expand = labContent.visibility != View.VISIBLE
+                labContent.visibility = if (expand) View.VISIBLE else View.GONE
+                text = if (expand) "Calibration Lab: Record Real Motions (-)" else "Calibration Lab: Record Real Motions (+)"
+            }
+        }
+        val labLabels = listOf(
+            "idle_walk" to "Walking / Normal Hand Use (Negative)",
+            "wave_double" to "Double-Wave Arm (varied angles)",
+            "flick" to "Quick Flick / Chop (varied angles)",
+            "circle" to "Smooth Air Circle (varied angles)",
+            "shake_zigzag" to "Lightning / Quick Shake (varied angles)",
+            "palm_flip" to "Palm Flip + Pause (varied orientations)",
+        )
+        labLabelSpinner = Spinner(this).apply {
+            adapter = ArrayAdapter(
+                this@ColmiGestureActivity,
+                android.R.layout.simple_spinner_dropdown_item,
+                labLabels.map { it.second },
+            )
+            onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+                override fun onItemSelected(parent: AdapterView<*>?, view: View?, pos: Int, id: Long) {
+                    labSelectedLabel = labLabels[pos].first
+                }
+                override fun onNothingSelected(parent: AdapterView<*>?) {}
+            }
+        }
+        labStatusText = TextView(this).apply {
+            textSize = 12.5f
+            setPadding(0, (4 * dp).toInt(), 0, (8 * dp).toInt())
+        }
+        labRecordBtn = MaterialButton(
+            this,
+            null,
+            com.google.android.material.R.attr.materialButtonOutlinedStyle,
+        ).apply {
+            minimumHeight = (48 * dp).toInt()
+            setOnClickListener {
+                if (!labRecording && !device.isInitialized) {
+                    GB.toast(this@ColmiGestureActivity, "Ring is disconnected", Toast.LENGTH_SHORT, GB.WARN)
+                    return@setOnClickListener
+                }
+                setLabRecording(!labRecording)
+            }
+        }
+        labContent.addView(labLabelSpinner)
+        labContent.addView(labStatusText)
+        labContent.addView(labRecordBtn)
+        labBox.addView(labTitle)
+        labBox.addView(labContent)
+        labCard.addView(labBox)
+        container.addView(labCard)
+        updateLabUi()
+
         logText = TextView(this).apply {
             text = "Gesture event log appears here during Test Mode."
         }
@@ -432,6 +546,9 @@ class ColmiGestureActivity : AbstractGBActivity() {
         if (testModeRunning) {
             setTestMode(false)
         }
+        if (labRecording) {
+            setLabRecording(false)
+        }
         super.onStop()
     }
 
@@ -444,6 +561,9 @@ class ColmiGestureActivity : AbstractGBActivity() {
     }
 
     private fun setTestMode(enable: Boolean) {
+        if (enable && labRecording) {
+            setLabRecording(false)
+        }
         testModeRunning = enable
         hasPrevSample = false
         recentPeakSignal = 0.0
@@ -464,11 +584,11 @@ class ColmiGestureActivity : AbstractGBActivity() {
         stateText.text = if (enable) {
             when (activeTestMode) {
                 ColmiGesturePrefs.MODE_HYBRID_WAVE_ACCEL ->
-                    "State: LISTENING (Wave once to Arm -> cast Circle, Lightning, Flip, or Flick)"
+                    "State: LISTENING (Flick-Flick to Arm -> Circle, Shake, Flip, or Flick)"
                 ColmiGesturePrefs.MODE_ACCEL_A1 ->
-                    "State: LISTENING (0xA1:03 poll: 2 flicks to Arm -> cast a Spell or Flick)"
+                    "State: LISTENING (0xA1:03 poll: 2 crisp flicks to Arm -> cast a Spell)"
                 else ->
-                    "State: LISTENING (0x02:04 wave: wave once to Arm, wave again to Trigger)"
+                    "State: LISTENING (Smart Wave: Flick-Flick -> triggers action, walking ignored)"
             }
         } else {
             "State: IDLE (stopped)"
@@ -480,13 +600,13 @@ class ColmiGestureActivity : AbstractGBActivity() {
             when (activeTestMode) {
                 ColmiGesturePrefs.MODE_HYBRID_WAVE_ACCEL -> "Stop Spells Test Mode (0x02 0x06 / 0xA1 OFF)"
                 ColmiGesturePrefs.MODE_ACCEL_A1 -> "Stop Accel Test Mode (0xA1:03 OFF)"
-                else -> "Stop Wave Test Mode (0x02 0x06)"
+                else -> "Stop Smart Wave Test Mode (0x02 0x06 / 0xA1 OFF)"
             }
         } else {
             when (activeTestMode) {
-                ColmiGesturePrefs.MODE_HYBRID_WAVE_ACCEL -> "Start Low-Power Spells Test (Wave -> 0xA1:03)"
+                ColmiGesturePrefs.MODE_HYBRID_WAVE_ACCEL -> "Start Low-Power Spells Test (Flick-Flick -> 0xA1)"
                 ColmiGesturePrefs.MODE_ACCEL_A1 -> "Start Accel Test Mode (dry-run 0xA1 0x03)"
-                else -> "Start Wave Test Mode (dry-run 0x02 0x04)"
+                else -> "Start Smart Wave Test (0x02 wake + crisp verify)"
             }
         }
     }
@@ -494,28 +614,28 @@ class ColmiGestureActivity : AbstractGBActivity() {
     private fun idleLiveLabel(): String {
         return when (activeTestMode) {
             ColmiGesturePrefs.MODE_HYBRID_WAVE_ACCEL ->
-                "Mode: Low-Power Spells (Wave arm -> 0xA1:03 window) | Zero idle polling"
+                "Mode: Low-Power Spells | Zero idle polling, walk-proof snap arm"
             ColmiGesturePrefs.MODE_ACCEL_A1 ->
                 "Mode: 0xA1 0x03 Continuous Poll | Sensitivity: ${ColmiGesturePrefs.getSensitivity(device).name}"
             else ->
-                "Mode: Built-in Wave (0x02 0x04) | Lowest power, zero polling"
+                "Mode: Smart Wave | Zero idle polling, verifies crisp flick on wake"
         }
     }
 
     private fun guideInstructionsText(): String {
         val spellList =
-            "Spells inside arm window:\n" +
-                "• Circle (draw a 1-1.5s air circle, then pause) -> ${formatActionLabel(ColmiGesturePrefs.getActionForGesture(device, ColmiGestureClassifier.GestureType.CIRCLE))}\n" +
-                "• Lightning Shake (3 brisk zig-zags) -> ${formatActionLabel(ColmiGesturePrefs.getActionForGesture(device, ColmiGestureClassifier.GestureType.ZIGZAG))}\n" +
-                "• Palm Flip (turn palm ~90-180° smoothly) -> ${formatActionLabel(ColmiGesturePrefs.getActionForGesture(device, ColmiGestureClassifier.GestureType.PALM_FLIP))}\n" +
-                "• Quick Flick (1 sharp chop/wave) -> ${formatActionLabel(ColmiGesturePrefs.getAction(device))}"
+            "Spells inside 4s ARMED window (pause ~0.35s after buzz, then cast + pause):\n" +
+                "• Circle (smooth ~1-1.5s air circle, any direction) -> ${formatActionLabel(ColmiGesturePrefs.getActionForGesture(device, ColmiGestureClassifier.GestureType.CIRCLE))}\n" +
+                "• Lightning Shake (~0.7s brisk shake) -> ${formatActionLabel(ColmiGesturePrefs.getActionForGesture(device, ColmiGestureClassifier.GestureType.ZIGZAG))}\n" +
+                "• Palm Flip (calm ~180° turn + hold) -> ${formatActionLabel(ColmiGesturePrefs.getActionForGesture(device, ColmiGestureClassifier.GestureType.PALM_FLIP))}\n" +
+                "• Quick Flick (1 sharp snap-back chop) -> ${formatActionLabel(ColmiGesturePrefs.getAction(device))}"
         return when (activeTestMode) {
             ColmiGesturePrefs.MODE_HYBRID_WAVE_ACCEL ->
-                "1. Arm: 1 wrist shake/wave (0x02 0x02 -> 1 buzz) wakes 3D capture\n2. Cast within arm window (then pause ~0.5s):\n$spellList"
+                "1. Arm: Quick Flick-Flick (~0.4-1.5s apart -> 1 buzz ARMED)\n2. Walking is silently ignored (0 buzz).\n$spellList"
             ColmiGesturePrefs.MODE_ACCEL_A1 ->
-                "1. Arm: 2 deliberate wrist flicks (~0.3-1.3s apart -> 1 buzz)\n2. Cast within arm window (then pause ~0.5s):\n$spellList"
+                "1. Arm: 2 crisp wrist snaps (~0.3-1.5s apart -> 1 buzz)\n2. Cast within arm window (then pause ~0.35s):\n$spellList"
             else ->
-                "1. Arm: 1 deliberate wrist shake/wave -> ring sends 0x02 0x02 (1 buzz)\n2. Command: 1 wave inside arm window -> triggers (2 buzzes)"
+                "1. Quick Flick-Flick (~0.4-1.5s apart): flick 1 wakes hardware 0x02, flick 2 confirms crisp snap -> triggers (2 buzzes).\n2. Normal walking waves stay silent and time out cleanly."
         }
     }
 
@@ -530,11 +650,53 @@ class ColmiGestureActivity : AbstractGBActivity() {
         }
     }
 
+    private fun setLabRecording(enable: Boolean) {
+        if (enable && testModeRunning) {
+            setTestMode(false)
+        }
+        labHandler.removeCallbacks(labTickRunnable)
+        labRecording = enable
+        val sessionId = (System.currentTimeMillis() % 1_000_000L).toString()
+        val bundle = Bundle().apply {
+            putString(
+                YawellRingConstants.EXTRA_TEST_ACTION,
+                if (enable) YawellRingConstants.TEST_ACTION_LAB_RECORD_START else YawellRingConstants.TEST_ACTION_LAB_RECORD_STOP,
+            )
+            putString(YawellRingConstants.EXTRA_LAB_LABEL, labSelectedLabel)
+            putString(YawellRingConstants.EXTRA_LAB_SESSION_ID, sessionId)
+        }
+        GBApplication.deviceService(device).onTestNewFunction(bundle)
+        if (enable) {
+            labStartMs = System.currentTimeMillis()
+            labSamples = 0
+            labWaves = 0
+            ColmiGestureDispatcher.vibratePulse(this, armed = true)
+            appendLog("${dateFormat.format(Date())}  [LAB START] $labSelectedLabel (20s batch)")
+            labHandler.postDelayed(labTickRunnable, 250L)
+        } else {
+            ColmiGestureDispatcher.vibratePulse(this, armed = false)
+            appendLog("${dateFormat.format(Date())}  [LAB STOP] $labSelectedLabel -> $labSamples samples, $labWaves 0x02 waves")
+        }
+        updateLabUi()
+    }
+
+    private fun updateLabUi() {
+        labLabelSpinner.isEnabled = !labRecording
+        if (!labRecording) {
+            labRecordBtn.text = "Record 20s Batch (Vibrate Start / Stop)"
+            labStatusText.text = "Pick a motion, tap Record, do ~10 reps (~1s pause each), varying hand & ring orientation. Stops cleanly in 20s."
+        }
+    }
+
     private fun appendLog(line: String) {
         eventLog.addFirst(line)
         while (eventLog.size > 15) {
             eventLog.removeLast()
         }
         logText.text = eventLog.joinToString("\n")
+    }
+
+    companion object {
+        private const val LAB_BATCH_DURATION_MS = 20_000L
     }
 }

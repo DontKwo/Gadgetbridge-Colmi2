@@ -205,8 +205,8 @@
         <item>hrv</item>
     </string-array>
     <string-array name="colmi_gesture_mode_entries">
-        <item>Built-in Wave (0x02 0x04 — lowest power, Wave -> Wave)</item>
-        <item>Low-Power Spells (Wave -> 0xA1:03 window, zero idle polling)</item>
+        <item>Smart Wave (0x02 wake + crisp verify — zero idle polling)</item>
+        <item>Low-Power Spells (Flick-Flick -> 1 buzz -> Circle / Shake / Flip / Flick)</item>
         <item>Continuous 3D Accel (0xA1 0x03 — double-flick arm, higher BLE use)</item>
     </string-array>
     <string-array name="colmi_gesture_mode_values" translatable="false">
@@ -215,9 +215,9 @@
         <item>accel_a1</item>
     </string-array>
     <string-array name="colmi_gesture_sensitivity_entries">
-        <item>Low (hard flick &gt;=1.05g, ignores arm swing)</item>
-        <item>Medium (firm flick &gt;=0.75g, balanced)</item>
-        <item>High (light flick &gt;=0.50g)</item>
+        <item>Low (walk-proof snap >=2.45g, ignores arm swing)</item>
+        <item>Medium (firm snap >=2.05g, balanced)</item>
+        <item>High (light snap >=1.65g, desk use)</item>
     </string-array>
     <string-array name="colmi_gesture_sensitivity_values" translatable="false">
         <item>low</item>

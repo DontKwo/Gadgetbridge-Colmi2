@@ -40,6 +40,13 @@ object ColmiGestureDispatcher {
         var actionSummary = "none"
 
         when (output.event) {
+            ColmiGestureClassifier.EventType.VERIFY_STARTED -> {
+                if (!dryRunTestMode) {
+                    return
+                }
+                actionSummary = "Verifying snap (${output.debugSummary})"
+            }
+
             ColmiGestureClassifier.EventType.ARMED -> {
                 if (vibrate) {
                     vibratePulse(context, armed = true)
@@ -48,15 +55,23 @@ object ColmiGestureDispatcher {
             }
 
             ColmiGestureClassifier.EventType.DISARMED_TIMEOUT -> {
-                actionSummary = "Disarmed (window expired)"
+                if (!dryRunTestMode && output.debugSummary == "verify_timeout") {
+                    return
+                }
+                actionSummary = if (output.debugSummary == "verify_timeout") {
+                    "Verify timed out (walking / soft motion ignored)"
+                } else {
+                    "Disarmed (window expired)"
+                }
             }
 
             ColmiGestureClassifier.EventType.TRIGGERED -> {
                 if (vibrate) {
                     vibratePulse(context, armed = false)
                 }
+                val suffix = if (dryRunTestMode && output.debugSummary.isNotEmpty()) " [${output.debugSummary}]" else ""
                 actionSummary = if (dryRunTestMode) {
-                    "Dry-run ${output.gesture.label} ($action)"
+                    "Dry-run ${output.gesture.label} ($action)$suffix"
                 } else {
                     executeConfiguredAction(context, device, action, output.gesture)
                 }
@@ -127,8 +142,9 @@ object ColmiGestureDispatcher {
         audio.dispatchMediaKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, keyCode, 0))
     }
 
+    @JvmStatic
     @Suppress("DEPRECATION")
-    private fun vibratePulse(context: Context, armed: Boolean) {
+    fun vibratePulse(context: Context, armed: Boolean) {
         try {
             val vibrator: Vibrator? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 val vm = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
