@@ -153,4 +153,117 @@ class ColmiGestureClassifierTest {
         assertEquals(ColmiGestureClassifier.EventType.ARMED, rearmed.event)
         assertEquals(ColmiGestureClassifier.State.ARMED, rearmed.state)
     }
+
+    @Test
+    fun hybridWaveArmsAndClassifiesCircleSpellAtFiveHz() {
+        val classifier = ColmiGestureClassifier()
+        // Wave arms spell window (subsequent wave bounce ignored)
+        val armed = classifier.onWavePulse(1000L, armWindowMs = 4000L, cooldownMs = 3000L, armForSpellWindow = true)
+        assertEquals(ColmiGestureClassifier.EventType.ARMED, armed.event)
+        val bounceWave = classifier.onWavePulse(1500L, armWindowMs = 4000L, cooldownMs = 3000L, armForSpellWindow = true)
+        assertEquals(ColmiGestureClassifier.EventType.NONE, bounceWave.event)
+        assertEquals(ColmiGestureClassifier.State.ARMED, bounceWave.state)
+
+        // Settle period sample (~250ms)
+        classifier.onSample(1200L, 0.0, 0.0, 1.0, spellClassificationEnabled = true)
+
+        // Trace a tilted 3D hand circle over ~1.4s at 5 Hz (200ms step)
+        val circleSamples = listOf(
+            Triple(0.0, 0.0, 1.0),
+            Triple(0.75, 0.25, 1.05),
+            Triple(0.25, 0.85, 0.95),
+            Triple(-0.70, 0.35, 0.90),
+            Triple(-0.35, -0.75, 1.05),
+            Triple(0.70, -0.35, 1.10),
+            Triple(0.80, 0.30, 0.95),
+        )
+        var t = 1400L
+        var triggered: ColmiGestureClassifier.Output? = null
+        for ((gx, gy, gz) in circleSamples) {
+            val out = classifier.onSample(t, gx, gy, gz, armWindowMs = 4000L, cooldownMs = 3000L, spellClassificationEnabled = true)
+            if (out.event == ColmiGestureClassifier.EventType.TRIGGERED) {
+                triggered = out
+            }
+            t += 200L
+        }
+        // Pause ~0.55s at rest so settle auto-finalizes spell immediately
+        for (k in 0..3) {
+            val out = classifier.onSample(t + k * 200L, 0.0, 0.0, 1.0, armWindowMs = 4000L, cooldownMs = 3000L, spellClassificationEnabled = true)
+            if (out.event == ColmiGestureClassifier.EventType.TRIGGERED) {
+                triggered = out
+                break
+            }
+        }
+        assertEquals(ColmiGestureClassifier.EventType.TRIGGERED, triggered?.event)
+        assertEquals(ColmiGestureClassifier.GestureType.CIRCLE, triggered?.gesture)
+        assertEquals(ColmiGestureClassifier.State.COOLDOWN, classifier.state)
+    }
+
+    @Test
+    fun hybridClassifiesLightningZigZagSpell() {
+        val classifier = ColmiGestureClassifier()
+        classifier.onWavePulse(1000L, armWindowMs = 4000L, cooldownMs = 3000L, armForSpellWindow = true)
+        // Brisk linear back-and-forth shake along diagonal axis at 5 Hz
+        val zigZagSamples = listOf(
+            Triple(0.0, 0.0, 1.0),
+            Triple(1.30, 1.00, 0.60),
+            Triple(-1.10, -0.85, 0.80),
+            Triple(1.25, 0.95, 0.70),
+            Triple(-1.05, -0.80, 0.85),
+            Triple(0.0, 0.0, 1.0),
+            Triple(0.0, 0.0, 1.0),
+            Triple(0.0, 0.0, 1.0),
+        )
+        var t = 1400L
+        var triggered: ColmiGestureClassifier.Output? = null
+        for ((gx, gy, gz) in zigZagSamples) {
+            val out = classifier.onSample(t, gx, gy, gz, armWindowMs = 4000L, cooldownMs = 3000L, spellClassificationEnabled = true)
+            if (out.event == ColmiGestureClassifier.EventType.TRIGGERED) {
+                triggered = out
+                break
+            }
+            t += 200L
+        }
+        assertEquals(ColmiGestureClassifier.EventType.TRIGGERED, triggered?.event)
+        assertEquals(ColmiGestureClassifier.GestureType.ZIGZAG, triggered?.gesture)
+    }
+
+    @Test
+    fun hybridClassifiesPalmFlipSpell() {
+        val classifier = ColmiGestureClassifier()
+        classifier.onWavePulse(1000L, armWindowMs = 4000L, cooldownMs = 3000L, armForSpellWindow = true)
+        // Smooth ~120 degree wrist/palm turn held steady without violent multi-reversal shaking
+        val flipSamples = listOf(
+            Triple(0.0, 0.0, 1.0),
+            Triple(0.0, 0.60, 0.80),
+            Triple(0.0, 0.95, -0.35),
+            Triple(0.0, 0.75, -0.66),
+            Triple(0.0, 0.75, -0.66),
+            Triple(0.0, 0.75, -0.66),
+            Triple(0.0, 0.75, -0.66),
+        )
+        var t = 1400L
+        var triggered: ColmiGestureClassifier.Output? = null
+        for ((gx, gy, gz) in flipSamples) {
+            val out = classifier.onSample(t, gx, gy, gz, armWindowMs = 4000L, cooldownMs = 3000L, spellClassificationEnabled = true)
+            if (out.event == ColmiGestureClassifier.EventType.TRIGGERED) {
+                triggered = out
+                break
+            }
+            t += 200L
+        }
+        assertEquals(ColmiGestureClassifier.EventType.TRIGGERED, triggered?.event)
+        assertEquals(ColmiGestureClassifier.GestureType.PALM_FLIP, triggered?.gesture)
+    }
+
+    @Test
+    fun hybridStillWindowTimesOutSafely() {
+        val classifier = ColmiGestureClassifier()
+        classifier.onWavePulse(1000L, armWindowMs = 4000L, cooldownMs = 3000L, armForSpellWindow = true)
+        classifier.onSample(1400L, 0.0, 0.0, 1.0, spellClassificationEnabled = true)
+        classifier.onSample(2400L, 0.0, 0.0, 1.0, spellClassificationEnabled = true)
+        val timeout = classifier.pollTimeout(5200L, armWindowMs = 4000L, cooldownMs = 3000L, allowSpellCompletionOnTimeout = true)
+        assertEquals(ColmiGestureClassifier.EventType.DISARMED_TIMEOUT, timeout.event)
+        assertEquals(ColmiGestureClassifier.State.IDLE, timeout.state)
+    }
 }

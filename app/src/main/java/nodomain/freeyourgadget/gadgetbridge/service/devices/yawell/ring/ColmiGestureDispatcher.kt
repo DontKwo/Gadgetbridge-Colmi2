@@ -36,7 +36,7 @@ object ColmiGestureDispatcher {
         }
 
         val vibrate = ColmiGesturePrefs.isVibrateEnabled(device)
-        val action = ColmiGesturePrefs.getAction(device)
+        val action = ColmiGesturePrefs.getActionForGesture(device, output.gesture)
         var actionSummary = "none"
 
         when (output.event) {
@@ -56,9 +56,9 @@ object ColmiGestureDispatcher {
                     vibratePulse(context, armed = false)
                 }
                 actionSummary = if (dryRunTestMode) {
-                    "Dry-run trigger ($action)"
+                    "Dry-run ${output.gesture.label} ($action)"
                 } else {
-                    executeConfiguredAction(context, device, action)
+                    executeConfiguredAction(context, device, action, output.gesture)
                 }
             }
 
@@ -69,6 +69,7 @@ object ColmiGestureDispatcher {
             putExtra(YawellRingConstants.EXTRA_DEVICE_ADDRESS, device.address)
             putExtra(YawellRingConstants.EXTRA_GESTURE_EVENT, output.event.name)
             putExtra(YawellRingConstants.EXTRA_GESTURE_STATE, output.state.name)
+            putExtra(YawellRingConstants.EXTRA_GESTURE_TYPE, output.gesture.label)
             putExtra(YawellRingConstants.EXTRA_GESTURE_DYN_G, output.dynamicG)
             putExtra(YawellRingConstants.EXTRA_GESTURE_ACTION_SUMMARY, actionSummary)
             putExtra(YawellRingConstants.EXTRA_RAW_TIMESTAMP, timestampMs)
@@ -77,7 +78,13 @@ object ColmiGestureDispatcher {
     }
 
     @JvmStatic
-    fun executeConfiguredAction(context: Context, device: GBDevice, action: String): String {
+    @JvmOverloads
+    fun executeConfiguredAction(
+        context: Context,
+        device: GBDevice,
+        action: String,
+        gesture: ColmiGestureClassifier.GestureType = ColmiGestureClassifier.GestureType.WAVE_OR_FLICK,
+    ): String {
         return when (action) {
             ColmiGesturePrefs.ACTION_MEDIA_PLAY_PAUSE -> {
                 dispatchMediaKey(context, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
@@ -98,17 +105,18 @@ object ColmiGestureDispatcher {
                     "Custom intent skipped (blank action)"
                 } else {
                     val intent = Intent(intentAction)
+                    intent.putExtra(YawellRingConstants.EXTRA_GESTURE_TYPE, gesture.name)
                     val extraKey = ColmiGesturePrefs.getIntentExtraKey(device)
                     val extraVal = ColmiGesturePrefs.getIntentExtraValue(device)
                     if (extraKey.isNotEmpty()) {
                         intent.putExtra(extraKey, extraVal)
                     }
                     context.sendBroadcast(intent)
-                    LOG.info("Sent gesture broadcast action={}", intentAction)
-                    "Broadcast: $intentAction"
+                    LOG.info("Sent gesture broadcast action={} gesture={}", intentAction, gesture.name)
+                    "Broadcast: $intentAction (${gesture.label})"
                 }
             }
-            else -> "No action mapped"
+            else -> "${gesture.label}: no action mapped"
         }
     }
 

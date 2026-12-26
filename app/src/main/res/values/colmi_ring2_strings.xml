@@ -10,8 +10,6 @@
     <string name="colmi_pref_manual_sync_now_title">Sync now</string>
     <string name="colmi_pref_manual_sync_now_summary">Manually fetch all ring data right now</string>
     <string name="colmi_pref_capabilities_title">Detected ring capabilities</string>
-    <string name="colmi_pref_allow_temp_probe_title">Probe temperature history</string>
-    <string name="colmi_pref_allow_temp_probe_summary">Query 0x25 skin temperature data during sync even if firmware capability flags omit it</string>
 
     <string name="colmi_measure_now_title">Measure now</string>
     <string name="colmi_measure_now_summary">Trigger on-demand HR, SpO2, Stress, HRV, or Measure All</string>
@@ -49,8 +47,9 @@
     <string name="colmi_pref_show_connection_notification_title">Show persistent connection status notification</string>
     <string name="colmi_pref_show_connection_notification_summary">Keep an ongoing notification with ring connection and battery status (defaults off)</string>
     <string name="colmi_pref_lowest_power_title">Apply lowest-power ring defaults</string>
-    <string name="colmi_pref_lowest_power_summary">Turn off continuous optical HR/SpO2/Stress/HRV/Temp, periodic polling, continuous 0xA1 gestures, and status notification</string>
+    <string name="colmi_pref_lowest_power_summary">Turn off background HR/SpO2/Stress/HRV/Temp, extra phone checks, gestures, alerts &amp; status notification</string>
     <string name="colmi_pref_lowest_power_applied">Lowest-power settings applied</string>
+    <string name="colmi_connection_cat_advanced">Advanced &amp; power presets</string>
     <string name="colmi_about_use_imperial_title">Use Imperial units (ft/in, lbs, mi)</string>
     <string name="colmi_about_use_imperial_summary">Show and edit personal profile measurements in feet/inches, pounds, and miles</string>
     <string name="colmi_about_height_title">Height</string>
@@ -63,26 +62,23 @@
     <string name="colmi_analysis_summary">Day, week, month, and all-data wellness summary, anomalies, correlations &amp; tips</string>
     <string name="colmi_health_ranges_menu">Healthy human ranges</string>
     <string name="colmi_about_you_ranges_category">Your personalized healthy chart ranges</string>
-    <string name="colmi_gestures_screen_title">Gestures</string>
-    <string name="colmi_gestures_screen_summary">Built-in wave interrupt (0x02) or 0xA1:03 accelerometer gestures with media &amp; intent actions</string>
-    <string name="colmi_gestures_info_title">How gestures &amp; Interval mode interact</string>
-    <string name="colmi_gestures_info_summary">Built-in Wave mode (0x02 0x04, recommended) detects wrist shakes via the ring interrupt with zero optical LEDs. Accelerometer mode polls 0xA1 0x03 single samples without triggering continuous PPG LEDs, but keeps BLE awake while connected. Both pause automatically when Interval mode disconnects.</string>
-    <string name="colmi_gestures_enabled_title">Enable continuous gestures</string>
-    <string name="colmi_gestures_enabled_summary">Listen for ring gestures while connected</string>
+    <string name="colmi_gestures_screen_title">Gestures &amp; Spells</string>
+    <string name="colmi_gestures_screen_summary">Low-power wave interrupt or 3D hand spells (Circle, Lightning, Palm Flip)</string>
+    <string name="colmi_gestures_info_title">Wave vs. Accelerometer — and low-power daily use</string>
+    <string name="colmi_gestures_info_summary">Yes — both Built-in Wave and Low-Power Spells work without continuous polling:\n• Built-in Wave (0x02 0x04, lowest power): Ring detects wrist waves on-chip with zero polling and zero LEDs; phone stays quiet until you wave (Wave -> Wave triggers 1 action).\n• Low-Power Spells (Wave -> 0xA1:03): Sits idle on 0x02 0x04 (zero polling). 1 wave arms a 4s window that briefly samples 3D motion for Circle, Lightning Shake, Palm Flip, or Quick Flick, then stops.\n• Continuous 3D Accel (0xA1 0x03): Polls ~4-10 Hz while connected so a double-flick arms without 0x02. Still zero optical LEDs, higher BLE use.\nAll modes pause automatically if Interval mode disconnects the ring.</string>
+    <string name="colmi_gestures_enabled_title">Enable ring gestures</string>
+    <string name="colmi_gestures_enabled_summary">Listen while connected (Wave &amp; Spells sit idle at low power until you wave)</string>
     <string name="colmi_gesture_mode_title">Gesture detection mode</string>
-    <string name="colmi_force_stop_sensors_title">Stop sensors &amp; flashing LEDs now</string>
-    <string name="colmi_force_stop_sensors_summary">Disables wave/0xA1/optical commands and retries cleanup</string>
-    <string name="colmi_force_stop_sensors_toast">Sent sensor &amp; LED stop commands</string>
-    <string name="colmi_reboot_ring_title">Power off ring (clears stuck LEDs)</string>
-    <string name="colmi_reboot_ring_summary">Sends 0x08 0x01 shutdown to clear latched LEDs (place briefly on charger to wake)</string>
-    <string name="colmi_reboot_ring_confirm_msg">Sends 0x08 0x01 to shut down the ring cleanly without erasing your synced phone data.\n\nBriefly place the ring on its charger afterward to wake it back up.</string>
-    <string name="colmi_reboot_ring_confirm_btn">Power Off Ring</string>
-    <string name="colmi_reboot_ring_toast">Sent 0x08 0x01 power-off command; place briefly on charger to wake</string>
-    <string name="colmi_gesture_sensitivity_title">Flick sensitivity</string>
+    <string name="colmi_gestures_cat_spells">Mapped gestures &amp; spells</string>
+    <string name="colmi_gestures_cat_advanced">Tuning &amp; custom intent (advanced)</string>
+    <string name="colmi_gesture_sensitivity_title">Flick &amp; spell sensitivity</string>
     <string name="colmi_gesture_arm_window_title">Arm command window</string>
     <string name="colmi_gesture_cooldown_title">Post-trigger cooldown</string>
     <string name="colmi_gesture_vibrate_title">Vibrate phone on arm &amp; trigger</string>
-    <string name="colmi_gesture_action_title">Mapped gesture action</string>
+    <string name="colmi_gesture_action_title">Wave / Quick Flick</string>
+    <string name="colmi_gesture_action_circle_title">Circle ("Orbit" spell)</string>
+    <string name="colmi_gesture_action_zigzag_title">Lightning Shake ("Zig-Zag" spell)</string>
+    <string name="colmi_gesture_action_flip_title">Palm Flip ("Twist" spell)</string>
     <string name="colmi_gesture_intent_action_title">Custom Intent action (Tasker / Home Assistant)</string>
     <string name="colmi_gesture_intent_action_summary">Broadcast action string sent when mapped action is Custom broadcast</string>
     <string name="colmi_gesture_intent_extra_key_title">Custom Intent extra key (optional)</string>
@@ -217,11 +213,13 @@
         <item>hrv</item>
     </string-array>
     <string-array name="colmi_gesture_mode_entries">
-        <item>Built-in wave interrupt (0x02 0x04 — low power, no LEDs)</item>
-        <item>Accelerometer poll (0xA1 0x03 — multi-axis flicks, higher BLE use)</item>
+        <item>Built-in Wave (0x02 0x04 — lowest power, Wave -> Wave)</item>
+        <item>Low-Power Spells (Wave -> 0xA1:03 window, zero idle polling)</item>
+        <item>Continuous 3D Accel (0xA1 0x03 — double-flick arm, higher BLE use)</item>
     </string-array>
     <string-array name="colmi_gesture_mode_values" translatable="false">
         <item>wave_02</item>
+        <item>hybrid_wave_accel</item>
         <item>accel_a1</item>
     </string-array>
     <string-array name="colmi_gesture_sensitivity_entries">

@@ -106,9 +106,11 @@ class ColmiRawSensorActivity : AbstractGBActivity() {
             }
             recordedRows.add(RecordedRow(ts, sub, rawX, rawY, rawZ, mag, hex))
 
-            recentTimestamps.addLast(ts)
-            while (recentTimestamps.isNotEmpty() && ts - recentTimestamps.first() > 2000L) {
-                recentTimestamps.removeFirst()
+            if (sub == 0x03) {
+                recentTimestamps.addLast(ts)
+                while (recentTimestamps.isNotEmpty() && ts - recentTimestamps.first() > 2000L) {
+                    recentTimestamps.removeFirst()
+                }
             }
 
             if (!paused) {

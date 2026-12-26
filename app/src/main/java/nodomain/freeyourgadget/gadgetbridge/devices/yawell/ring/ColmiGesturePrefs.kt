@@ -15,11 +15,15 @@ object ColmiGesturePrefs {
     const val PREF_GESTURE_COOLDOWN_SEC = "colmi_gesture_cooldown_sec"
     const val PREF_GESTURE_VIBRATE = "colmi_gesture_vibrate"
     const val PREF_GESTURE_ACTION = "colmi_gesture_action"
+    const val PREF_GESTURE_ACTION_CIRCLE = "colmi_gesture_action_circle"
+    const val PREF_GESTURE_ACTION_ZIGZAG = "colmi_gesture_action_zigzag"
+    const val PREF_GESTURE_ACTION_FLIP = "colmi_gesture_action_flip"
     const val PREF_GESTURE_INTENT_ACTION = "colmi_gesture_intent_action"
     const val PREF_GESTURE_INTENT_EXTRA_KEY = "colmi_gesture_intent_extra_key"
     const val PREF_GESTURE_INTENT_EXTRA_VALUE = "colmi_gesture_intent_extra_value"
 
     const val MODE_WAVE_02 = "wave_02"
+    const val MODE_HYBRID_WAVE_ACCEL = "hybrid_wave_accel"
     const val MODE_ACCEL_A1 = "accel_a1"
 
     const val ACTION_NONE = "none"
@@ -44,14 +48,27 @@ object ColmiGesturePrefs {
 
     @JvmStatic
     fun getGestureMode(device: GBDevice?): String {
-        val raw = prefs(device)?.getString(PREF_GESTURE_MODE, MODE_WAVE_02)
-        return if (raw == MODE_ACCEL_A1) MODE_ACCEL_A1 else MODE_WAVE_02
+        return when (prefs(device)?.getString(PREF_GESTURE_MODE, MODE_WAVE_02)) {
+            MODE_HYBRID_WAVE_ACCEL -> MODE_HYBRID_WAVE_ACCEL
+            MODE_ACCEL_A1 -> MODE_ACCEL_A1
+            else -> MODE_WAVE_02
+        }
     }
 
     @JvmStatic
-    fun isWaveMode(device: GBDevice?): Boolean {
-        return getGestureMode(device) == MODE_WAVE_02
+    fun isWaveMode(device: GBDevice?): Boolean = getGestureMode(device) == MODE_WAVE_02
+
+    @JvmStatic
+    fun isHybridMode(device: GBDevice?): Boolean = getGestureMode(device) == MODE_HYBRID_WAVE_ACCEL
+
+    @JvmStatic
+    fun usesWaveArm(device: GBDevice?): Boolean {
+        val mode = getGestureMode(device)
+        return mode == MODE_WAVE_02 || mode == MODE_HYBRID_WAVE_ACCEL
     }
+
+    @JvmStatic
+    fun usesContinuousAccel(device: GBDevice?): Boolean = getGestureMode(device) == MODE_ACCEL_A1
 
     @JvmStatic
     fun getSensitivity(device: GBDevice?): ColmiGestureClassifier.Sensitivity {
@@ -83,6 +100,21 @@ object ColmiGesturePrefs {
     fun getAction(device: GBDevice?): String {
         return prefs(device)?.getString(PREF_GESTURE_ACTION, ACTION_MEDIA_PLAY_PAUSE)
             ?: ACTION_MEDIA_PLAY_PAUSE
+    }
+
+    @JvmStatic
+    fun getActionForGesture(device: GBDevice?, gesture: ColmiGestureClassifier.GestureType): String {
+        val sp = prefs(device)
+        return when (gesture) {
+            ColmiGestureClassifier.GestureType.CIRCLE ->
+                sp?.getString(PREF_GESTURE_ACTION_CIRCLE, ACTION_MEDIA_NEXT) ?: ACTION_MEDIA_NEXT
+            ColmiGestureClassifier.GestureType.ZIGZAG ->
+                sp?.getString(PREF_GESTURE_ACTION_ZIGZAG, ACTION_MEDIA_PREVIOUS) ?: ACTION_MEDIA_PREVIOUS
+            ColmiGestureClassifier.GestureType.PALM_FLIP ->
+                sp?.getString(PREF_GESTURE_ACTION_FLIP, ACTION_NONE) ?: ACTION_NONE
+            ColmiGestureClassifier.GestureType.WAVE_OR_FLICK,
+            ColmiGestureClassifier.GestureType.NONE -> getAction(device)
+        }
     }
 
     @JvmStatic

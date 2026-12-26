@@ -136,6 +136,7 @@ public class YawellRingDeviceSupport extends AbstractBTLESingleDeviceSupport {
     private final Runnable rawStopConfirmRunnable = this::onRawStopConfirmTick;
     private final Runnable rawAccelPollRunnable = this::onRawAccelPollTick;
     private final Runnable rawAccelPollFallbackRunnable = this::onRawAccelPollFallback;
+    private final Runnable hybridWindowTimeoutRunnable = this::onHybridWindowTimeout;
     private int rawStopRetriesRemaining = 0;
     private boolean syncInProgress = false;
     private boolean hrvSyncStageActive = false;
@@ -143,6 +144,7 @@ public class YawellRingDeviceSupport extends AbstractBTLESingleDeviceSupport {
     private volatile boolean rawSensorViewerActive = false;
     private volatile boolean gestureTestModeActive = false;
     private volatile boolean waveTestModeActive = false;
+    private volatile boolean hybridTestModeActive = false;
     private volatile boolean accelStreamActive = false;
     private volatile boolean waveGestureActive = false;
     private volatile boolean accelPollPending = false;
@@ -213,6 +215,7 @@ public class YawellRingDeviceSupport extends AbstractBTLESingleDeviceSupport {
             rawSensorViewerActive = false;
             gestureTestModeActive = false;
             waveTestModeActive = false;
+            hybridTestModeActive = false;
             accelStreamActive = false;
             waveGestureActive = false;
             accelPollPending = false;
@@ -608,8 +611,11 @@ public class YawellRingDeviceSupport extends AbstractBTLESingleDeviceSupport {
                         rawIntent.putExtra(YawellRingConstants.EXTRA_RAW_X, accel.getRawX());
                         rawIntent.putExtra(YawellRingConstants.EXTRA_RAW_Y, accel.getRawY());
                         rawIntent.putExtra(YawellRingConstants.EXTRA_RAW_Z, accel.getRawZ());
-                        if ((gestureTestModeActive && !waveTestModeActive)
-                                || (ColmiGesturePrefs.isEnabled(getDevice()) && !ColmiGesturePrefs.isWaveMode(getDevice()))) {
+                        boolean hybridSpellWindow = isHybridSessionActive()
+                                && gestureClassifier.getState() == ColmiGestureClassifier.State.ARMED;
+                        boolean continuousAccel = (gestureTestModeActive && !waveTestModeActive && !hybridTestModeActive)
+                                || (ColmiGesturePrefs.isEnabled(getDevice()) && ColmiGesturePrefs.usesContinuousAccel(getDevice()));
+                        if (hybridSpellWindow || continuousAccel) {
                             ColmiGestureClassifier.Output gestureOut = gestureClassifier.onSample(
                                     sampleNow,
                                     accel.getGx(),
@@ -617,15 +623,22 @@ public class YawellRingDeviceSupport extends AbstractBTLESingleDeviceSupport {
                                     accel.getGz(),
                                     ColmiGesturePrefs.getSensitivity(getDevice()),
                                     ColmiGesturePrefs.getArmWindowMs(getDevice()),
-                                    ColmiGesturePrefs.getCooldownMs(getDevice())
+                                    ColmiGesturePrefs.getCooldownMs(getDevice()),
+                                    true
                             );
                             ColmiGestureDispatcher.onClassifierOutput(
                                     getContext(),
                                     getDevice(),
                                     gestureOut,
-                                    gestureTestModeActive,
+                                    isAnyGestureTestModeActive(),
                                     sampleNow
                             );
+                            if (gestureOut.getEvent() != ColmiGestureClassifier.EventType.NONE) {
+                                if (gestureClassifier.getState() != ColmiGestureClassifier.State.ARMED) {
+                                    backgroundTasksHandler.removeCallbacks(hybridWindowTimeoutRunnable);
+                                }
+                                syncRawSensorStreamState();
+                            }
                         }
                     }
                     LocalBroadcastManager.getInstance(getContext()).sendBroadcast(rawIntent);
@@ -1069,18 +1082,26 @@ public class YawellRingDeviceSupport extends AbstractBTLESingleDeviceSupport {
         }
         if (sub == (YawellRingConstants.BUTTON_SUB_WAVE_DETECTED & 0xFF) && wantWaveGesture()) {
             long now = System.currentTimeMillis();
+            boolean hybridActive = isHybridSessionActive();
+            long armWindowMs = ColmiGesturePrefs.getArmWindowMs(getDevice());
             ColmiGestureClassifier.Output gestureOut = gestureClassifier.onWavePulse(
                     now,
-                    ColmiGesturePrefs.getArmWindowMs(getDevice()),
-                    ColmiGesturePrefs.getCooldownMs(getDevice())
+                    armWindowMs,
+                    ColmiGesturePrefs.getCooldownMs(getDevice()),
+                    hybridActive
             );
             ColmiGestureDispatcher.onClassifierOutput(
                     getContext(),
                     getDevice(),
                     gestureOut,
-                    waveTestModeActive,
+                    isAnyGestureTestModeActive(),
                     now
             );
+            if (hybridActive && gestureOut.getEvent() == ColmiGestureClassifier.EventType.ARMED) {
+                backgroundTasksHandler.removeCallbacks(hybridWindowTimeoutRunnable);
+                backgroundTasksHandler.postDelayed(hybridWindowTimeoutRunnable, armWindowMs + 120L);
+                syncRawSensorStreamState();
+            }
             return;
         }
         handleButtonEvent();
@@ -1317,8 +1338,10 @@ public class YawellRingDeviceSupport extends AbstractBTLESingleDeviceSupport {
             }
             case YawellRingConstants.TEST_ACTION_GESTURE_TEST_START: {
                 waveTestModeActive = false;
+                hybridTestModeActive = false;
                 gestureTestModeActive = true;
                 gestureClassifier.reset();
+                backgroundTasksHandler.removeCallbacks(hybridWindowTimeoutRunnable);
                 armRawStreamWatchdog();
                 syncRawSensorStreamState();
                 break;
@@ -1326,14 +1349,17 @@ public class YawellRingDeviceSupport extends AbstractBTLESingleDeviceSupport {
             case YawellRingConstants.TEST_ACTION_GESTURE_TEST_STOP: {
                 gestureTestModeActive = false;
                 gestureClassifier.reset();
+                backgroundTasksHandler.removeCallbacks(hybridWindowTimeoutRunnable);
                 disarmRawStreamWatchdogIfUnneeded();
                 syncRawSensorStreamState();
                 break;
             }
             case YawellRingConstants.TEST_ACTION_WAVE_TEST_START: {
                 gestureTestModeActive = false;
+                hybridTestModeActive = false;
                 waveTestModeActive = true;
                 gestureClassifier.reset();
+                backgroundTasksHandler.removeCallbacks(hybridWindowTimeoutRunnable);
                 armRawStreamWatchdog();
                 syncRawSensorStreamState();
                 break;
@@ -1341,6 +1367,25 @@ public class YawellRingDeviceSupport extends AbstractBTLESingleDeviceSupport {
             case YawellRingConstants.TEST_ACTION_WAVE_TEST_STOP: {
                 waveTestModeActive = false;
                 gestureClassifier.reset();
+                backgroundTasksHandler.removeCallbacks(hybridWindowTimeoutRunnable);
+                disarmRawStreamWatchdogIfUnneeded();
+                syncRawSensorStreamState();
+                break;
+            }
+            case YawellRingConstants.TEST_ACTION_HYBRID_TEST_START: {
+                gestureTestModeActive = false;
+                waveTestModeActive = false;
+                hybridTestModeActive = true;
+                gestureClassifier.reset();
+                backgroundTasksHandler.removeCallbacks(hybridWindowTimeoutRunnable);
+                armRawStreamWatchdog();
+                syncRawSensorStreamState();
+                break;
+            }
+            case YawellRingConstants.TEST_ACTION_HYBRID_TEST_STOP: {
+                hybridTestModeActive = false;
+                gestureClassifier.reset();
+                backgroundTasksHandler.removeCallbacks(hybridWindowTimeoutRunnable);
                 disarmRawStreamWatchdogIfUnneeded();
                 syncRawSensorStreamState();
                 break;
@@ -1722,12 +1767,14 @@ public class YawellRingDeviceSupport extends AbstractBTLESingleDeviceSupport {
         rawSensorViewerActive = false;
         gestureTestModeActive = false;
         waveTestModeActive = false;
+        hybridTestModeActive = false;
         accelStreamActive = false;
         waveGestureActive = false;
         accelPollPending = false;
         gestureClassifier.reset();
         backgroundTasksHandler.removeCallbacks(rawAccelPollRunnable);
         backgroundTasksHandler.removeCallbacks(rawAccelPollFallbackRunnable);
+        backgroundTasksHandler.removeCallbacks(hybridWindowTimeoutRunnable);
         disarmRawStreamWatchdogIfUnneeded();
         if (isConnected()) {
             sendWrite("forceStopWaveGesture", buildPacket(new byte[]{YawellRingConstants.CMD_BUTTON, YawellRingConstants.BUTTON_SUB_WAVE_DISABLE}));
@@ -1762,15 +1809,57 @@ public class YawellRingDeviceSupport extends AbstractBTLESingleDeviceSupport {
         }
     }
 
+    private boolean isAnyGestureTestModeActive() {
+        return gestureTestModeActive || waveTestModeActive || hybridTestModeActive;
+    }
+
+    private boolean isHybridSessionActive() {
+        if (hybridTestModeActive) {
+            return true;
+        }
+        return !gestureTestModeActive
+                && !waveTestModeActive
+                && ColmiGesturePrefs.isEnabled(getDevice())
+                && ColmiGesturePrefs.isHybridMode(getDevice());
+    }
+
+    private void onHybridWindowTimeout() {
+        if (!isHybridSessionActive()) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        ColmiGestureClassifier.Output out = gestureClassifier.pollTimeout(
+                now,
+                ColmiGesturePrefs.getArmWindowMs(getDevice()),
+                ColmiGesturePrefs.getCooldownMs(getDevice()),
+                ColmiGesturePrefs.getSensitivity(getDevice()),
+                true
+        );
+        if (out.getEvent() != ColmiGestureClassifier.EventType.NONE) {
+            ColmiGestureDispatcher.onClassifierOutput(
+                    getContext(),
+                    getDevice(),
+                    out,
+                    isAnyGestureTestModeActive(),
+                    now
+            );
+        }
+        syncRawSensorStreamState();
+    }
+
     private boolean wantAccelPoll() {
+        boolean hybridArmed = isHybridSessionActive()
+                && gestureClassifier.getState() == ColmiGestureClassifier.State.ARMED;
         return rawSensorViewerActive
-                || (gestureTestModeActive && !waveTestModeActive)
-                || (ColmiGesturePrefs.isEnabled(getDevice()) && !ColmiGesturePrefs.isWaveMode(getDevice()));
+                || hybridArmed
+                || (gestureTestModeActive && !waveTestModeActive && !hybridTestModeActive)
+                || (ColmiGesturePrefs.isEnabled(getDevice()) && ColmiGesturePrefs.usesContinuousAccel(getDevice()));
     }
 
     private boolean wantWaveGesture() {
         return waveTestModeActive
-                || (ColmiGesturePrefs.isEnabled(getDevice()) && ColmiGesturePrefs.isWaveMode(getDevice()));
+                || hybridTestModeActive
+                || (ColmiGesturePrefs.isEnabled(getDevice()) && ColmiGesturePrefs.usesWaveArm(getDevice()));
     }
 
     private boolean wantRawSensorStream() {
@@ -1783,20 +1872,22 @@ public class YawellRingDeviceSupport extends AbstractBTLESingleDeviceSupport {
     }
 
     private void disarmRawStreamWatchdogIfUnneeded() {
-        if (!rawSensorViewerActive && !gestureTestModeActive && !waveTestModeActive) {
+        if (!rawSensorViewerActive && !gestureTestModeActive && !waveTestModeActive && !hybridTestModeActive) {
             backgroundTasksHandler.removeCallbacks(rawStreamWatchdogRunnable);
         }
     }
 
     private void onRawStreamWatchdogTimeout() {
-        if (!rawSensorViewerActive && !gestureTestModeActive && !waveTestModeActive) {
+        if (!rawSensorViewerActive && !gestureTestModeActive && !waveTestModeActive && !hybridTestModeActive) {
             return;
         }
         LOG.info("Auto-stopping gesture/raw test session after safety timeout");
         rawSensorViewerActive = false;
         gestureTestModeActive = false;
         waveTestModeActive = false;
+        hybridTestModeActive = false;
         gestureClassifier.reset();
+        backgroundTasksHandler.removeCallbacks(hybridWindowTimeoutRunnable);
         syncRawSensorStreamState();
         Intent stopped = new Intent(YawellRingConstants.ACTION_COLMI_RAW_STREAM_STOPPED);
         stopped.putExtra(YawellRingConstants.EXTRA_DEVICE_ADDRESS, getDevice().getAddress());

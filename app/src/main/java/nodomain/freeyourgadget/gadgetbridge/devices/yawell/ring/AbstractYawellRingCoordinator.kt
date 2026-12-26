@@ -17,7 +17,6 @@
 package nodomain.freeyourgadget.gadgetbridge.devices.yawell.ring
 
 import android.content.Intent
-import androidx.appcompat.app.AlertDialog
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.activities.devices.colmi.ColmiGestureActivity
@@ -279,6 +278,34 @@ abstract class AbstractYawellRingCoordinator : AbstractBLEDeviceCoordinator() {
                 )
             }
             category(
+                key = "colmi_health_cat_ondemand",
+                title = R.string.colmi_health_cat_ondemand,
+            ) {
+                action(
+                    key = "colmi_measure_now_action",
+                    title = R.string.colmi_measure_now_title,
+                    summary = R.string.colmi_measure_now_summary,
+                    icon = R.drawable.ic_heartrate,
+                    connectedOnly = false,
+                ) { context, _ ->
+                    context.startActivity(Intent(context, ColmiMeasureNowActivity::class.java).putExtra(GBDevice.EXTRA_DEVICE, device))
+                    true
+                }
+                action(
+                    key = "colmi_health_analysis_action",
+                    title = R.string.colmi_analysis_title,
+                    summary = R.string.colmi_analysis_summary,
+                    icon = R.drawable.ic_show_chart,
+                    connectedOnly = false,
+                ) { context, _ ->
+                    context.startActivity(
+                        Intent(context, nodomain.freeyourgadget.gadgetbridge.activities.charts.ColmiHealthAnalysisActivity::class.java)
+                            .putExtra(GBDevice.EXTRA_DEVICE, device)
+                    )
+                    true
+                }
+            }
+            category(
                 key = "colmi_health_cat_phone",
                 title = R.string.colmi_health_cat_phone,
             ) {
@@ -334,34 +361,6 @@ abstract class AbstractYawellRingCoordinator : AbstractBLEDeviceCoordinator() {
                     entryValuesRes = R.array.colmi_sensor_query_values,
                     connectedOnly = false,
                 )
-            }
-            category(
-                key = "colmi_health_cat_ondemand",
-                title = R.string.colmi_health_cat_ondemand,
-            ) {
-                action(
-                    key = "colmi_measure_now_action",
-                    title = R.string.colmi_measure_now_title,
-                    summary = R.string.colmi_measure_now_summary,
-                    icon = R.drawable.ic_heartrate,
-                    connectedOnly = false,
-                ) { context, _ ->
-                    context.startActivity(Intent(context, ColmiMeasureNowActivity::class.java).putExtra(GBDevice.EXTRA_DEVICE, device))
-                    true
-                }
-                action(
-                    key = "colmi_health_analysis_action",
-                    title = R.string.colmi_analysis_title,
-                    summary = R.string.colmi_analysis_summary,
-                    icon = R.drawable.ic_show_chart,
-                    connectedOnly = false,
-                ) { context, _ ->
-                    context.startActivity(
-                        Intent(context, nodomain.freeyourgadget.gadgetbridge.activities.charts.ColmiHealthAnalysisActivity::class.java)
-                            .putExtra(GBDevice.EXTRA_DEVICE, device)
-                    )
-                    true
-                }
             }
         }
         screen(
@@ -543,7 +542,7 @@ abstract class AbstractYawellRingCoordinator : AbstractBLEDeviceCoordinator() {
                 key = "colmi_gestures_info",
                 title = R.string.colmi_gestures_info_title,
                 summary = R.string.colmi_gestures_info_summary,
-                icon = R.drawable.ic_warning,
+                icon = R.drawable.ic_device_smartring,
                 connectedOnly = false,
             )
             switchSetting(
@@ -564,118 +563,6 @@ abstract class AbstractYawellRingCoordinator : AbstractBLEDeviceCoordinator() {
                 connectedOnly = false,
             )
             action(
-                key = "colmi_force_stop_sensors_action",
-                title = R.string.colmi_force_stop_sensors_title,
-                summary = R.string.colmi_force_stop_sensors_summary,
-                icon = R.drawable.ic_block,
-                connectedOnly = false,
-            ) { context, _ ->
-                GBApplication.getDeviceSpecificSharedPrefs(device.address)
-                    ?.edit()
-                    ?.putBoolean(ColmiGesturePrefs.PREF_GESTURES_ENABLED, false)
-                    ?.apply()
-                GBApplication.deviceService(device).onTestNewFunction(
-                    android.os.Bundle().apply {
-                        putString(YawellRingConstants.EXTRA_TEST_ACTION, YawellRingConstants.TEST_ACTION_FORCE_STOP_SENSORS)
-                    }
-                )
-                GB.toast(context, context.getString(R.string.colmi_force_stop_sensors_toast), android.widget.Toast.LENGTH_SHORT, GB.INFO)
-                true
-            }
-            action(
-                key = "colmi_reboot_ring_action",
-                title = R.string.colmi_reboot_ring_title,
-                summary = R.string.colmi_reboot_ring_summary,
-                icon = R.drawable.ic_power_settings_new,
-                connectedOnly = true,
-            ) { context, _ ->
-                AlertDialog.Builder(context)
-                    .setTitle(R.string.colmi_reboot_ring_title)
-                    .setMessage(R.string.colmi_reboot_ring_confirm_msg)
-                    .setPositiveButton(R.string.colmi_reboot_ring_confirm_btn) { _, _ ->
-                        GBApplication.getDeviceSpecificSharedPrefs(device.address)
-                            ?.edit()
-                            ?.putBoolean(ColmiGesturePrefs.PREF_GESTURES_ENABLED, false)
-                            ?.apply()
-                        GBApplication.deviceService(device).onTestNewFunction(
-                            android.os.Bundle().apply {
-                                putString(YawellRingConstants.EXTRA_TEST_ACTION, YawellRingConstants.TEST_ACTION_REBOOT_RING)
-                            }
-                        )
-                        GB.toast(context, context.getString(R.string.colmi_reboot_ring_toast), android.widget.Toast.LENGTH_LONG, GB.INFO)
-                    }
-                    .setNegativeButton(android.R.string.cancel, null)
-                    .show()
-                true
-            }
-            list(
-                key = ColmiGesturePrefs.PREF_GESTURE_SENSITIVITY,
-                title = R.string.colmi_gesture_sensitivity_title,
-                icon = R.drawable.ic_tune,
-                defaultValue = ColmiGestureClassifier.Sensitivity.MEDIUM.prefValue,
-                entriesRes = R.array.colmi_gesture_sensitivity_entries,
-                entryValuesRes = R.array.colmi_gesture_sensitivity_values,
-                connectedOnly = false,
-            )
-            seekbar(
-                key = ColmiGesturePrefs.PREF_GESTURE_ARM_WINDOW_SEC,
-                title = R.string.colmi_gesture_arm_window_title,
-                icon = R.drawable.ic_timer,
-                min = 2,
-                max = 10,
-                defaultValue = 4,
-                valueFormat = R.string.colmi_seconds_format,
-                connectedOnly = false,
-            )
-            seekbar(
-                key = ColmiGesturePrefs.PREF_GESTURE_COOLDOWN_SEC,
-                title = R.string.colmi_gesture_cooldown_title,
-                icon = R.drawable.ic_timer,
-                min = 1,
-                max = 15,
-                defaultValue = 3,
-                valueFormat = R.string.colmi_seconds_format,
-                connectedOnly = false,
-            )
-            switchSetting(
-                key = ColmiGesturePrefs.PREF_GESTURE_VIBRATE,
-                title = R.string.colmi_gesture_vibrate_title,
-                icon = R.drawable.ic_vibration,
-                defaultValue = true,
-                connectedOnly = false,
-            )
-            list(
-                key = ColmiGesturePrefs.PREF_GESTURE_ACTION,
-                title = R.string.colmi_gesture_action_title,
-                icon = R.drawable.ic_play,
-                defaultValue = ColmiGesturePrefs.ACTION_MEDIA_PLAY_PAUSE,
-                entriesRes = R.array.colmi_gesture_action_entries,
-                entryValuesRes = R.array.colmi_gesture_action_values,
-                connectedOnly = false,
-            )
-            text(
-                key = ColmiGesturePrefs.PREF_GESTURE_INTENT_ACTION,
-                title = R.string.colmi_gesture_intent_action_title,
-                summary = R.string.colmi_gesture_intent_action_summary,
-                icon = R.drawable.ic_send,
-                defaultValue = "",
-                connectedOnly = false,
-            )
-            text(
-                key = ColmiGesturePrefs.PREF_GESTURE_INTENT_EXTRA_KEY,
-                title = R.string.colmi_gesture_intent_extra_key_title,
-                icon = R.drawable.ic_tune,
-                defaultValue = "",
-                connectedOnly = false,
-            )
-            text(
-                key = ColmiGesturePrefs.PREF_GESTURE_INTENT_EXTRA_VALUE,
-                title = R.string.colmi_gesture_intent_extra_value_title,
-                icon = R.drawable.ic_tune,
-                defaultValue = "",
-                connectedOnly = false,
-            )
-            action(
                 key = "colmi_gesture_test_mode_action",
                 title = R.string.colmi_gesture_test_mode_title,
                 summary = R.string.colmi_gesture_test_mode_summary,
@@ -684,6 +571,110 @@ abstract class AbstractYawellRingCoordinator : AbstractBLEDeviceCoordinator() {
             ) { context, _ ->
                 context.startActivity(Intent(context, ColmiGestureActivity::class.java).putExtra(GBDevice.EXTRA_DEVICE, device))
                 true
+            }
+            category(
+                key = "colmi_gestures_cat_spells",
+                title = R.string.colmi_gestures_cat_spells,
+            ) {
+                list(
+                    key = ColmiGesturePrefs.PREF_GESTURE_ACTION,
+                    title = R.string.colmi_gesture_action_title,
+                    icon = R.drawable.ic_play,
+                    defaultValue = ColmiGesturePrefs.ACTION_MEDIA_PLAY_PAUSE,
+                    entriesRes = R.array.colmi_gesture_action_entries,
+                    entryValuesRes = R.array.colmi_gesture_action_values,
+                    connectedOnly = false,
+                )
+                list(
+                    key = ColmiGesturePrefs.PREF_GESTURE_ACTION_CIRCLE,
+                    title = R.string.colmi_gesture_action_circle_title,
+                    icon = R.drawable.ic_sync_alt,
+                    defaultValue = ColmiGesturePrefs.ACTION_MEDIA_NEXT,
+                    entriesRes = R.array.colmi_gesture_action_entries,
+                    entryValuesRes = R.array.colmi_gesture_action_values,
+                    connectedOnly = false,
+                )
+                list(
+                    key = ColmiGesturePrefs.PREF_GESTURE_ACTION_ZIGZAG,
+                    title = R.string.colmi_gesture_action_zigzag_title,
+                    icon = R.drawable.ic_show_chart,
+                    defaultValue = ColmiGesturePrefs.ACTION_MEDIA_PREVIOUS,
+                    entriesRes = R.array.colmi_gesture_action_entries,
+                    entryValuesRes = R.array.colmi_gesture_action_values,
+                    connectedOnly = false,
+                )
+                list(
+                    key = ColmiGesturePrefs.PREF_GESTURE_ACTION_FLIP,
+                    title = R.string.colmi_gesture_action_flip_title,
+                    icon = R.drawable.ic_switch_left,
+                    defaultValue = ColmiGesturePrefs.ACTION_NONE,
+                    entriesRes = R.array.colmi_gesture_action_entries,
+                    entryValuesRes = R.array.colmi_gesture_action_values,
+                    connectedOnly = false,
+                )
+            }
+            category(
+                key = "colmi_gestures_cat_advanced",
+                title = R.string.colmi_gestures_cat_advanced,
+            ) {
+                list(
+                    key = ColmiGesturePrefs.PREF_GESTURE_SENSITIVITY,
+                    title = R.string.colmi_gesture_sensitivity_title,
+                    icon = R.drawable.ic_tune,
+                    defaultValue = ColmiGestureClassifier.Sensitivity.MEDIUM.prefValue,
+                    entriesRes = R.array.colmi_gesture_sensitivity_entries,
+                    entryValuesRes = R.array.colmi_gesture_sensitivity_values,
+                    connectedOnly = false,
+                )
+                seekbar(
+                    key = ColmiGesturePrefs.PREF_GESTURE_ARM_WINDOW_SEC,
+                    title = R.string.colmi_gesture_arm_window_title,
+                    icon = R.drawable.ic_timer,
+                    min = 2,
+                    max = 10,
+                    defaultValue = 4,
+                    valueFormat = R.string.colmi_seconds_format,
+                    connectedOnly = false,
+                )
+                seekbar(
+                    key = ColmiGesturePrefs.PREF_GESTURE_COOLDOWN_SEC,
+                    title = R.string.colmi_gesture_cooldown_title,
+                    icon = R.drawable.ic_timer,
+                    min = 1,
+                    max = 15,
+                    defaultValue = 3,
+                    valueFormat = R.string.colmi_seconds_format,
+                    connectedOnly = false,
+                )
+                switchSetting(
+                    key = ColmiGesturePrefs.PREF_GESTURE_VIBRATE,
+                    title = R.string.colmi_gesture_vibrate_title,
+                    icon = R.drawable.ic_vibration,
+                    defaultValue = true,
+                    connectedOnly = false,
+                )
+                text(
+                    key = ColmiGesturePrefs.PREF_GESTURE_INTENT_ACTION,
+                    title = R.string.colmi_gesture_intent_action_title,
+                    summary = R.string.colmi_gesture_intent_action_summary,
+                    icon = R.drawable.ic_send,
+                    defaultValue = "",
+                    connectedOnly = false,
+                )
+                text(
+                    key = ColmiGesturePrefs.PREF_GESTURE_INTENT_EXTRA_KEY,
+                    title = R.string.colmi_gesture_intent_extra_key_title,
+                    icon = R.drawable.ic_tune,
+                    defaultValue = "",
+                    connectedOnly = false,
+                )
+                text(
+                    key = ColmiGesturePrefs.PREF_GESTURE_INTENT_EXTRA_VALUE,
+                    title = R.string.colmi_gesture_intent_extra_value_title,
+                    icon = R.drawable.ic_tune,
+                    defaultValue = "",
+                    connectedOnly = false,
+                )
             }
         }
         screen(
@@ -717,16 +708,6 @@ abstract class AbstractYawellRingCoordinator : AbstractBLEDeviceCoordinator() {
                 entryValuesRes = R.array.colmi_interval_sync_values,
                 connectedOnly = false,
             )
-            seekbar(
-                key = YawellRingSyncPrefs.PREF_INTERVAL_SYNC_RETRY_COUNT,
-                title = R.string.colmi_pref_interval_sync_retry_title,
-                icon = R.drawable.ic_sync_alt,
-                dependency = YawellRingSyncPrefs.PREF_INTERVAL_SYNC_ENABLED,
-                min = 0,
-                max = 5,
-                defaultValue = 2,
-                connectedOnly = false,
-            )
             info(
                 key = YawellRingSyncPrefs.PREF_LAST_SYNC_INFO,
                 title = R.string.colmi_pref_last_sync_title,
@@ -748,56 +729,66 @@ abstract class AbstractYawellRingCoordinator : AbstractBLEDeviceCoordinator() {
                 }
                 true
             }
-            info(
-                key = YawellRingSyncPrefs.PREF_CAPABILITIES_SUMMARY,
-                title = R.string.colmi_pref_capabilities_title,
-                icon = R.drawable.ic_device_smartring,
-                summaryProvider = { context, _ -> YawellRingCapabilities.formatCapabilitySummary(context, device) },
-                connectedOnly = false,
-            )
-            action(
-                key = "colmi_apply_lowest_power_preset",
-                title = R.string.colmi_pref_lowest_power_title,
-                summary = R.string.colmi_pref_lowest_power_summary,
-                icon = R.drawable.ic_battery_full,
-                connectedOnly = false,
-            ) { context, _ ->
-                val prefs = GBApplication.getDeviceSpecificSharedPrefs(device.address)
-                prefs?.edit()
-                    ?.putString(DeviceSettingsPreferenceConst.PREF_HEARTRATE_MEASUREMENT_INTERVAL, "0")
-                    ?.putBoolean(DeviceSettingsPreferenceConst.PREF_HEARTRATE_STRESS_MONITORING, false)
-                    ?.putBoolean(DeviceSettingsPreferenceConst.PREF_SPO2_ALL_DAY_MONITORING, false)
-                    ?.putBoolean(DeviceSettingsPreferenceConst.PREF_HRV_ALL_DAY_MONITORING, false)
-                    ?.putBoolean(DeviceSettingsPreferenceConst.PREF_TEMPERATURE_ALL_DAY_MONITORING, false)
-                    ?.putBoolean(ColmiGesturePrefs.PREF_GESTURES_ENABLED, false)
-                    ?.putString(ColmiSensorSchedulePrefs.PREF_QUERY_HR_MINUTES, "0")
-                    ?.putString(ColmiSensorSchedulePrefs.PREF_QUERY_SPO2_MINUTES, "0")
-                    ?.putString(ColmiSensorSchedulePrefs.PREF_QUERY_STRESS_MINUTES, "0")
-                    ?.putString(ColmiSensorSchedulePrefs.PREF_QUERY_HRV_MINUTES, "0")
-                    ?.putString(ColmiSensorSchedulePrefs.PREF_QUERY_TEMP_MINUTES, "0")
-                    ?.putBoolean(ColmiHealthAlertPrefs.PREF_ALERTS_ENABLED, false)
-                    ?.apply()
-                GBApplication.getPrefs().getPreferences().edit()
-                    .putBoolean("show_connection_notification", false)
-                    .apply()
-                if (device.isInitialized) {
-                    val svc = GBApplication.deviceService(device)
-                    listOf(
-                        DeviceSettingsPreferenceConst.PREF_HEARTRATE_MEASUREMENT_INTERVAL,
-                        DeviceSettingsPreferenceConst.PREF_HEARTRATE_STRESS_MONITORING,
-                        DeviceSettingsPreferenceConst.PREF_SPO2_ALL_DAY_MONITORING,
-                        DeviceSettingsPreferenceConst.PREF_HRV_ALL_DAY_MONITORING,
-                        DeviceSettingsPreferenceConst.PREF_TEMPERATURE_ALL_DAY_MONITORING,
-                        ColmiGesturePrefs.PREF_GESTURES_ENABLED,
-                    ).forEach { key -> svc.onSendConfiguration(key) }
-                    svc.onTestNewFunction(
-                        android.os.Bundle().apply {
-                            putString(YawellRingConstants.EXTRA_TEST_ACTION, YawellRingConstants.TEST_ACTION_FORCE_STOP_SENSORS)
-                        }
-                    )
+            category(
+                key = "colmi_connection_cat_advanced",
+                title = R.string.colmi_connection_cat_advanced,
+            ) {
+                seekbar(
+                    key = YawellRingSyncPrefs.PREF_INTERVAL_SYNC_RETRY_COUNT,
+                    title = R.string.colmi_pref_interval_sync_retry_title,
+                    icon = R.drawable.ic_sync_alt,
+                    dependency = YawellRingSyncPrefs.PREF_INTERVAL_SYNC_ENABLED,
+                    min = 0,
+                    max = 5,
+                    defaultValue = 2,
+                    connectedOnly = false,
+                )
+                info(
+                    key = YawellRingSyncPrefs.PREF_CAPABILITIES_SUMMARY,
+                    title = R.string.colmi_pref_capabilities_title,
+                    icon = R.drawable.ic_device_smartring,
+                    summaryProvider = { context, _ -> YawellRingCapabilities.formatCapabilitySummary(context, device) },
+                    connectedOnly = false,
+                )
+                action(
+                    key = "colmi_apply_lowest_power_preset",
+                    title = R.string.colmi_pref_lowest_power_title,
+                    summary = R.string.colmi_pref_lowest_power_summary,
+                    icon = R.drawable.ic_battery_full,
+                    connectedOnly = false,
+                ) { context, _ ->
+                    val prefs = GBApplication.getDeviceSpecificSharedPrefs(device.address)
+                    prefs?.edit()
+                        ?.putString(DeviceSettingsPreferenceConst.PREF_HEARTRATE_MEASUREMENT_INTERVAL, "0")
+                        ?.putBoolean(DeviceSettingsPreferenceConst.PREF_HEARTRATE_STRESS_MONITORING, false)
+                        ?.putBoolean(DeviceSettingsPreferenceConst.PREF_SPO2_ALL_DAY_MONITORING, false)
+                        ?.putBoolean(DeviceSettingsPreferenceConst.PREF_HRV_ALL_DAY_MONITORING, false)
+                        ?.putBoolean(DeviceSettingsPreferenceConst.PREF_TEMPERATURE_ALL_DAY_MONITORING, false)
+                        ?.putBoolean(ColmiGesturePrefs.PREF_GESTURES_ENABLED, false)
+                        ?.putString(ColmiSensorSchedulePrefs.PREF_QUERY_HR_MINUTES, "0")
+                        ?.putString(ColmiSensorSchedulePrefs.PREF_QUERY_SPO2_MINUTES, "0")
+                        ?.putString(ColmiSensorSchedulePrefs.PREF_QUERY_STRESS_MINUTES, "0")
+                        ?.putString(ColmiSensorSchedulePrefs.PREF_QUERY_HRV_MINUTES, "0")
+                        ?.putString(ColmiSensorSchedulePrefs.PREF_QUERY_TEMP_MINUTES, "0")
+                        ?.putBoolean(ColmiHealthAlertPrefs.PREF_ALERTS_ENABLED, false)
+                        ?.apply()
+                    GBApplication.getPrefs().getPreferences().edit()
+                        .putBoolean("show_connection_notification", false)
+                        .apply()
+                    if (device.isInitialized) {
+                        val svc = GBApplication.deviceService(device)
+                        listOf(
+                            DeviceSettingsPreferenceConst.PREF_HEARTRATE_MEASUREMENT_INTERVAL,
+                            DeviceSettingsPreferenceConst.PREF_HEARTRATE_STRESS_MONITORING,
+                            DeviceSettingsPreferenceConst.PREF_SPO2_ALL_DAY_MONITORING,
+                            DeviceSettingsPreferenceConst.PREF_HRV_ALL_DAY_MONITORING,
+                            DeviceSettingsPreferenceConst.PREF_TEMPERATURE_ALL_DAY_MONITORING,
+                            ColmiGesturePrefs.PREF_GESTURES_ENABLED,
+                        ).forEach { key -> svc.onSendConfiguration(key) }
+                    }
+                    GB.toast(context, context.getString(R.string.colmi_pref_lowest_power_applied), android.widget.Toast.LENGTH_SHORT, GB.INFO)
+                    true
                 }
-                GB.toast(context, context.getString(R.string.colmi_pref_lowest_power_applied), android.widget.Toast.LENGTH_SHORT, GB.INFO)
-                true
             }
         }
         screen(

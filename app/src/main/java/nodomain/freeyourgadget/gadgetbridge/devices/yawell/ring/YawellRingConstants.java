@@ -130,6 +130,8 @@ public class YawellRingConstants {
     public static final String TEST_ACTION_GESTURE_TEST_STOP = "gesture_test_stop";
     public static final String TEST_ACTION_WAVE_TEST_START = "wave_test_start";
     public static final String TEST_ACTION_WAVE_TEST_STOP = "wave_test_stop";
+    public static final String TEST_ACTION_HYBRID_TEST_START = "hybrid_test_start";
+    public static final String TEST_ACTION_HYBRID_TEST_STOP = "hybrid_test_stop";
     public static final String TEST_ACTION_FORCE_STOP_SENSORS = "force_stop_sensors";
     public static final String TEST_ACTION_REBOOT_RING = "reboot_ring";
 
@@ -152,6 +154,7 @@ public class YawellRingConstants {
     public static final String EXTRA_RAW_TIMESTAMP = "colmi_raw_timestamp";
     public static final String EXTRA_GESTURE_EVENT = "colmi_gesture_event";
     public static final String EXTRA_GESTURE_STATE = "colmi_gesture_state";
+    public static final String EXTRA_GESTURE_TYPE = "colmi_gesture_type";
     public static final String EXTRA_GESTURE_DYN_G = "colmi_gesture_dyn_g";
     public static final String EXTRA_GESTURE_ACTION_SUMMARY = "colmi_gesture_action_summary";
 }
