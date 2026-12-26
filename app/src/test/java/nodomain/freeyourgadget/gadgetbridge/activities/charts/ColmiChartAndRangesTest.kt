@@ -355,4 +355,39 @@ class ColmiChartAndRangesTest {
         GBPrefs.syncImperialUnitsOnUpgrade(prefs)
         assertEquals("celsius", prefs.getString(SettingsActivity.PREF_UNIT_TEMPERATURE, null))
     }
+
+    @Test
+    fun currentTimeMarkerAppearsOnlyWithinTodaysTimeOfDayRange() {
+        val dayStart = 1700000000.0
+        val dayEnd = dayStart + 86400.0
+        val insideNow = dayStart + 36000.0
+
+        assertEquals(
+            insideNow,
+            nodomain.freeyourgadget.gadgetbridge.activities.charts.mpchart.GbChartView.computeCurrentTimeMarkerX(
+                ChartValueFormat.TIME_OF_DAY,
+                dayStart,
+                dayEnd,
+                insideNow,
+            ),
+        )
+        // Past day or future day: omitted
+        assertNull(
+            nodomain.freeyourgadget.gadgetbridge.activities.charts.mpchart.GbChartView.computeCurrentTimeMarkerX(
+                ChartValueFormat.TIME_OF_DAY,
+                dayStart,
+                dayEnd,
+                dayEnd + 60.0,
+            ),
+        )
+        // Non-time-of-day (e.g. weekly/date charts): omitted
+        assertNull(
+            nodomain.freeyourgadget.gadgetbridge.activities.charts.mpchart.GbChartView.computeCurrentTimeMarkerX(
+                ChartValueFormat.EPOCH_DAY,
+                dayStart,
+                dayEnd,
+                insideNow,
+            ),
+        )
+    }
 }

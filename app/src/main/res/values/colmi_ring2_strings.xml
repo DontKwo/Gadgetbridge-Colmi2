@@ -64,28 +64,20 @@
     <string name="colmi_about_you_ranges_category">Your personalized healthy chart ranges</string>
     <string name="colmi_gestures_screen_title">Gestures &amp; Spells</string>
     <string name="colmi_gestures_screen_summary">Low-power wave interrupt or 3D hand spells (Circle, Lightning, Palm Flip)</string>
-    <string name="colmi_gestures_info_title">Wave vs. Accelerometer — and low-power daily use</string>
-    <string name="colmi_gestures_info_summary">Yes — both Built-in Wave and Low-Power Spells work without continuous polling:\n• Built-in Wave (0x02 0x04, lowest power): Ring detects wrist waves on-chip with zero polling and zero LEDs; phone stays quiet until you wave (Wave -> Wave triggers 1 action).\n• Low-Power Spells (Wave -> 0xA1:03): Sits idle on 0x02 0x04 (zero polling). 1 wave arms a 4s window that briefly samples 3D motion for Circle, Lightning Shake, Palm Flip, or Quick Flick, then stops.\n• Continuous 3D Accel (0xA1 0x03): Polls ~4-10 Hz while connected so a double-flick arms without 0x02. Still zero optical LEDs, higher BLE use.\nAll modes pause automatically if Interval mode disconnects the ring.</string>
+    <string name="colmi_gestures_info_title">Wave vs. Accel (low power)</string>
+    <string name="colmi_gestures_info_summary">• Built-in Wave (lowest power): Ring chip detects waves with zero BLE polling and no LEDs (Wave -> Wave).\n• Low-Power Spells: Sits idle on Wave; 1 wave arms a 4s 0xA1:03 window for Circle, Lightning, Palm Flip, or Flick, then stops.\n• Continuous Accel: Polls ~4-10 Hz continuously (no LEDs, higher BLE use).\nAll modes pause if Interval mode disconnects.</string>
     <string name="colmi_gestures_enabled_title">Enable ring gestures</string>
     <string name="colmi_gestures_enabled_summary">Listen while connected (Wave &amp; Spells sit idle at low power until you wave)</string>
     <string name="colmi_gesture_mode_title">Gesture detection mode</string>
-    <string name="colmi_gestures_cat_spells">Mapped gestures &amp; spells</string>
-    <string name="colmi_gestures_cat_advanced">Tuning &amp; custom intent (advanced)</string>
-    <string name="colmi_gesture_sensitivity_title">Flick &amp; spell sensitivity</string>
-    <string name="colmi_gesture_arm_window_title">Arm command window</string>
-    <string name="colmi_gesture_cooldown_title">Post-trigger cooldown</string>
-    <string name="colmi_gesture_vibrate_title">Vibrate phone on arm &amp; trigger</string>
-    <string name="colmi_gesture_action_title">Wave / Quick Flick</string>
+    <string name="colmi_gesture_sensitivity_title">Sensitivity (Low ignores walking)</string>
+    <string name="colmi_gesture_action_title">Wave / Quick Flick action</string>
     <string name="colmi_gesture_action_circle_title">Circle ("Orbit" spell)</string>
     <string name="colmi_gesture_action_zigzag_title">Lightning Shake ("Zig-Zag" spell)</string>
     <string name="colmi_gesture_action_flip_title">Palm Flip ("Twist" spell)</string>
     <string name="colmi_gesture_intent_action_title">Custom Intent action (Tasker / Home Assistant)</string>
     <string name="colmi_gesture_intent_action_summary">Broadcast action string sent when mapped action is Custom broadcast</string>
-    <string name="colmi_gesture_intent_extra_key_title">Custom Intent extra key (optional)</string>
-    <string name="colmi_gesture_intent_extra_value_title">Custom Intent extra value (optional)</string>
-    <string name="colmi_gesture_test_mode_title">Gesture test mode &amp; live monitor</string>
-    <string name="colmi_gesture_test_mode_summary">Dry-run arm/trigger detection without firing external actions</string>
-    <string name="colmi_seconds_format" translatable="false">%.0f s</string>
+    <string name="colmi_gesture_test_mode_title">Spells Studio &amp; Test Mode</string>
+    <string name="colmi_gesture_test_mode_summary">Dry-run test Wave / Spells live and set Circle, Lightning &amp; Palm Flip actions</string>
 
     <string name="colmi_packet_inspector_title">BLE packet inspector</string>
     <string name="colmi_packet_inspector_summary">Live log of TX/RX/READ packets, decoded fields, and unknown frames</string>

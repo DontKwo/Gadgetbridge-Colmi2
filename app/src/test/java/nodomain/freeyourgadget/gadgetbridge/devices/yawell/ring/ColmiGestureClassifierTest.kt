@@ -170,12 +170,12 @@ class ColmiGestureClassifierTest {
         // Trace a tilted 3D hand circle over ~1.4s at 5 Hz (200ms step)
         val circleSamples = listOf(
             Triple(0.0, 0.0, 1.0),
-            Triple(0.75, 0.25, 1.05),
-            Triple(0.25, 0.85, 0.95),
-            Triple(-0.70, 0.35, 0.90),
-            Triple(-0.35, -0.75, 1.05),
-            Triple(0.70, -0.35, 1.10),
-            Triple(0.80, 0.30, 0.95),
+            Triple(1.10, 0.30, 1.05),
+            Triple(0.30, 1.15, 0.95),
+            Triple(-1.05, 0.40, 0.90),
+            Triple(-0.40, -1.05, 1.05),
+            Triple(1.00, -0.40, 1.10),
+            Triple(0.0, 0.0, 1.0),
         )
         var t = 1400L
         var triggered: ColmiGestureClassifier.Output? = null
@@ -206,10 +206,10 @@ class ColmiGestureClassifierTest {
         // Brisk linear back-and-forth shake along diagonal axis at 5 Hz
         val zigZagSamples = listOf(
             Triple(0.0, 0.0, 1.0),
-            Triple(1.30, 1.00, 0.60),
-            Triple(-1.10, -0.85, 0.80),
-            Triple(1.25, 0.95, 0.70),
-            Triple(-1.05, -0.80, 0.85),
+            Triple(1.45, 1.05, 0.60),
+            Triple(-1.35, -1.00, 0.80),
+            Triple(1.40, 1.00, 0.70),
+            Triple(-1.30, -0.95, 0.85),
             Triple(0.0, 0.0, 1.0),
             Triple(0.0, 0.0, 1.0),
             Triple(0.0, 0.0, 1.0),
@@ -300,5 +300,55 @@ class ColmiGestureClassifierTest {
         )
         assertEquals(ColmiGestureClassifier.EventType.DISARMED_TIMEOUT, timeout.event)
         assertEquals(ColmiGestureClassifier.State.IDLE, timeout.state)
+    }
+
+    @Test
+    fun walkingArmSwingNeverArmsAccelOrTriggersAnySpell() {
+        val accelOnly = ColmiGestureClassifier()
+        val armedHybrid = ColmiGestureClassifier()
+        armedHybrid.onWavePulse(1000L, armWindowMs = 4000L, cooldownMs = 3000L, armForSpellWindow = true)
+
+        // Realistic 1 Hz pendulum walking arm swings (+-60 deg gravity swing, ~0.25g centripetal peak)
+        var t = 1300L
+        repeat(18) { step ->
+            val phase = step * 1.1 // ~5 Hz sample spacing
+            val pitchRad = Math.toRadians(60.0) * kotlin.math.sin(phase)
+            val totalMag = 1.0 + 0.25 * kotlin.math.cos(phase) * kotlin.math.cos(phase)
+            val gy = totalMag * kotlin.math.sin(pitchRad)
+            val gz = totalMag * kotlin.math.cos(pitchRad)
+
+            val continuousOut = accelOnly.onSample(
+                t,
+                0.08,
+                gy,
+                gz,
+                sensitivity = ColmiGestureClassifier.Sensitivity.LOW,
+                spellClassificationEnabled = true,
+            )
+            assertEquals(ColmiGestureClassifier.State.IDLE, continuousOut.state)
+
+            val hybridOut = armedHybrid.onSample(
+                t,
+                0.08,
+                gy,
+                gz,
+                sensitivity = ColmiGestureClassifier.Sensitivity.LOW,
+                armWindowMs = 4000L,
+                cooldownMs = 3000L,
+                spellClassificationEnabled = true,
+            )
+            assertEquals(ColmiGestureClassifier.GestureType.NONE, hybridOut.gesture)
+            t += 200L
+        }
+
+        val endOut = armedHybrid.pollTimeout(
+            5200L,
+            armWindowMs = 4000L,
+            cooldownMs = 3000L,
+            sensitivity = ColmiGestureClassifier.Sensitivity.LOW,
+            allowSpellCompletionOnTimeout = false,
+        )
+        assertEquals(ColmiGestureClassifier.EventType.DISARMED_TIMEOUT, endOut.event)
+        assertEquals(ColmiGestureClassifier.State.IDLE, endOut.state)
     }
 }

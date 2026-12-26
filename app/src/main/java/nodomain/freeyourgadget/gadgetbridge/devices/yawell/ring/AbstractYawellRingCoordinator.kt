@@ -562,6 +562,24 @@ abstract class AbstractYawellRingCoordinator : AbstractBLEDeviceCoordinator() {
                 entryValuesRes = R.array.colmi_gesture_mode_values,
                 connectedOnly = false,
             )
+            list(
+                key = ColmiGesturePrefs.PREF_GESTURE_ACTION,
+                title = R.string.colmi_gesture_action_title,
+                icon = R.drawable.ic_play,
+                defaultValue = ColmiGesturePrefs.ACTION_MEDIA_PLAY_PAUSE,
+                entriesRes = R.array.colmi_gesture_action_entries,
+                entryValuesRes = R.array.colmi_gesture_action_values,
+                connectedOnly = false,
+            )
+            list(
+                key = ColmiGesturePrefs.PREF_GESTURE_SENSITIVITY,
+                title = R.string.colmi_gesture_sensitivity_title,
+                icon = R.drawable.ic_tune,
+                defaultValue = ColmiGestureClassifier.Sensitivity.LOW.prefValue,
+                entriesRes = R.array.colmi_gesture_sensitivity_entries,
+                entryValuesRes = R.array.colmi_gesture_sensitivity_values,
+                connectedOnly = false,
+            )
             action(
                 key = "colmi_gesture_test_mode_action",
                 title = R.string.colmi_gesture_test_mode_title,
@@ -571,110 +589,6 @@ abstract class AbstractYawellRingCoordinator : AbstractBLEDeviceCoordinator() {
             ) { context, _ ->
                 context.startActivity(Intent(context, ColmiGestureActivity::class.java).putExtra(GBDevice.EXTRA_DEVICE, device))
                 true
-            }
-            category(
-                key = "colmi_gestures_cat_spells",
-                title = R.string.colmi_gestures_cat_spells,
-            ) {
-                list(
-                    key = ColmiGesturePrefs.PREF_GESTURE_ACTION,
-                    title = R.string.colmi_gesture_action_title,
-                    icon = R.drawable.ic_play,
-                    defaultValue = ColmiGesturePrefs.ACTION_MEDIA_PLAY_PAUSE,
-                    entriesRes = R.array.colmi_gesture_action_entries,
-                    entryValuesRes = R.array.colmi_gesture_action_values,
-                    connectedOnly = false,
-                )
-                list(
-                    key = ColmiGesturePrefs.PREF_GESTURE_ACTION_CIRCLE,
-                    title = R.string.colmi_gesture_action_circle_title,
-                    icon = R.drawable.ic_sync_alt,
-                    defaultValue = ColmiGesturePrefs.ACTION_MEDIA_NEXT,
-                    entriesRes = R.array.colmi_gesture_action_entries,
-                    entryValuesRes = R.array.colmi_gesture_action_values,
-                    connectedOnly = false,
-                )
-                list(
-                    key = ColmiGesturePrefs.PREF_GESTURE_ACTION_ZIGZAG,
-                    title = R.string.colmi_gesture_action_zigzag_title,
-                    icon = R.drawable.ic_show_chart,
-                    defaultValue = ColmiGesturePrefs.ACTION_MEDIA_PREVIOUS,
-                    entriesRes = R.array.colmi_gesture_action_entries,
-                    entryValuesRes = R.array.colmi_gesture_action_values,
-                    connectedOnly = false,
-                )
-                list(
-                    key = ColmiGesturePrefs.PREF_GESTURE_ACTION_FLIP,
-                    title = R.string.colmi_gesture_action_flip_title,
-                    icon = R.drawable.ic_switch_left,
-                    defaultValue = ColmiGesturePrefs.ACTION_NONE,
-                    entriesRes = R.array.colmi_gesture_action_entries,
-                    entryValuesRes = R.array.colmi_gesture_action_values,
-                    connectedOnly = false,
-                )
-            }
-            category(
-                key = "colmi_gestures_cat_advanced",
-                title = R.string.colmi_gestures_cat_advanced,
-            ) {
-                list(
-                    key = ColmiGesturePrefs.PREF_GESTURE_SENSITIVITY,
-                    title = R.string.colmi_gesture_sensitivity_title,
-                    icon = R.drawable.ic_tune,
-                    defaultValue = ColmiGestureClassifier.Sensitivity.MEDIUM.prefValue,
-                    entriesRes = R.array.colmi_gesture_sensitivity_entries,
-                    entryValuesRes = R.array.colmi_gesture_sensitivity_values,
-                    connectedOnly = false,
-                )
-                seekbar(
-                    key = ColmiGesturePrefs.PREF_GESTURE_ARM_WINDOW_SEC,
-                    title = R.string.colmi_gesture_arm_window_title,
-                    icon = R.drawable.ic_timer,
-                    min = 2,
-                    max = 10,
-                    defaultValue = 4,
-                    valueFormat = R.string.colmi_seconds_format,
-                    connectedOnly = false,
-                )
-                seekbar(
-                    key = ColmiGesturePrefs.PREF_GESTURE_COOLDOWN_SEC,
-                    title = R.string.colmi_gesture_cooldown_title,
-                    icon = R.drawable.ic_timer,
-                    min = 1,
-                    max = 15,
-                    defaultValue = 3,
-                    valueFormat = R.string.colmi_seconds_format,
-                    connectedOnly = false,
-                )
-                switchSetting(
-                    key = ColmiGesturePrefs.PREF_GESTURE_VIBRATE,
-                    title = R.string.colmi_gesture_vibrate_title,
-                    icon = R.drawable.ic_vibration,
-                    defaultValue = true,
-                    connectedOnly = false,
-                )
-                text(
-                    key = ColmiGesturePrefs.PREF_GESTURE_INTENT_ACTION,
-                    title = R.string.colmi_gesture_intent_action_title,
-                    summary = R.string.colmi_gesture_intent_action_summary,
-                    icon = R.drawable.ic_send,
-                    defaultValue = "",
-                    connectedOnly = false,
-                )
-                text(
-                    key = ColmiGesturePrefs.PREF_GESTURE_INTENT_EXTRA_KEY,
-                    title = R.string.colmi_gesture_intent_extra_key_title,
-                    icon = R.drawable.ic_tune,
-                    defaultValue = "",
-                    connectedOnly = false,
-                )
-                text(
-                    key = ColmiGesturePrefs.PREF_GESTURE_INTENT_EXTRA_VALUE,
-                    title = R.string.colmi_gesture_intent_extra_value_title,
-                    icon = R.drawable.ic_tune,
-                    defaultValue = "",
-                    connectedOnly = false,
-                )
             }
         }
         screen(

@@ -66,6 +66,7 @@ class GbChartView @JvmOverloads constructor(
     private val tooltip = ChartTooltipPainter(context, theme)
     private val accessibility = ChartSlotAccessibilityHelper(this)
     private val pointPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val nowBarPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val stagesRenderer = StagesRenderer()
     private val markerLabelPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val markerLines = mutableListOf<Pair<XMarkerSpec, LimitLine>>()
@@ -152,7 +153,10 @@ class GbChartView @JvmOverloads constructor(
 
     init {
         renderer = RoundedCandleRenderer.Combined(this, animator, viewPortHandler).apply {
-            drawBehindData = { canvas -> drawStages(canvas) }
+            drawBehindData = { canvas ->
+                drawStages(canvas)
+                drawCurrentTimeBar(canvas)
+            }
         }
         isClipDataToContentEnabled = false
         rendererXAxis = xAxisLabels
@@ -631,6 +635,32 @@ class GbChartView @JvmOverloads constructor(
         }
     }
 
+    private fun drawCurrentTimeBar(canvas: Canvas) {
+        val activeSpec = spec ?: return
+        val nowSec = computeCurrentTimeMarkerX(
+            activeSpec.xAxis.format,
+            activeSpec.xAxis.minimum,
+            activeSpec.xAxis.maximum,
+            System.currentTimeMillis() / 1000.0,
+        ) ?: return
+        val x = pixelX(nowSec)
+        val left = viewPortHandler.contentLeft
+        val right = viewPortHandler.contentRight
+        if (x < left || x > right) return
+        val top = viewPortHandler.contentTop
+        val bottom = viewPortHandler.contentBottom
+        val halfBand = Utils.convertDpToPixel(NOW_BAND_HALF_DP)
+        val saveCount = canvas.save()
+        canvas.clipRect(left, top, right, bottom)
+        nowBarPaint.color = ColorUtils.setAlphaComponent(theme.textColor, NOW_BAND_ALPHA)
+        nowBarPaint.style = Paint.Style.FILL
+        canvas.drawRect(x - halfBand, top, x + halfBand, bottom, nowBarPaint)
+        nowBarPaint.color = ColorUtils.setAlphaComponent(theme.textColor, NOW_LINE_ALPHA)
+        nowBarPaint.strokeWidth = Utils.convertDpToPixel(NOW_LINE_WIDTH_DP)
+        canvas.drawLine(x, top, x, bottom, nowBarPaint)
+        canvas.restoreToCount(saveCount)
+    }
+
     private fun timeLabelsFor(spec: AxisSpec): List<Double>? {
         val duration = spec.format == ChartValueFormat.DURATION_SECONDS
         if (spec.format != ChartValueFormat.TIME_OF_DAY && spec.format != ChartValueFormat.DATE && !duration) return null
@@ -779,25 +809,42 @@ class GbChartView @JvmOverloads constructor(
 
     private fun formatterFor(label: (Double) -> String) = IAxisValueFormatter { value, _ -> label(value.toDouble()) }
 
-    private companion object {
+    internal companion object {
         private val tapOutsideListeners = WeakHashMap<View, TapOutsideListener>()
 
-        const val BAR_CORNER_DP = 4f
-        const val PERIOD_X_PADDING = 0.5
-        const val GRID_ALPHA = 0x40
-        const val GUIDE_WIDTH_DP = 1f
-        const val GUIDE_DASH_DP = 3f
-        const val TOOLTIP_GAP_DP = 10f
-        const val SELECTED_DOT_DP = 8f
-        const val SELECTED_GAP_DP = 1.5f
-        const val SELECTED_RING_DP = 1.5f
-        const val LIMIT_LINE_WIDTH_DP = 1.5f
-        const val LIMIT_LINE_DASH_DP = 6f
-        const val LIMIT_LINE_GAP_DP = 4f
-        const val X_MARKER_WIDTH_DP = 1f
-        const val X_MARKER_TEXT_SP = 9f
-        const val MIN_TIME_LABEL_WIDTH_DP = 32f
-        const val TIME_LABEL_GAP_DP = 16f
-        val GUIDE_COLOR = Color.parseColor("#8F8F8F")
+        private const val BAR_CORNER_DP = 4f
+        private const val PERIOD_X_PADDING = 0.5
+        private const val GRID_ALPHA = 0x40
+        private const val GUIDE_WIDTH_DP = 1f
+        private const val GUIDE_DASH_DP = 3f
+        private const val TOOLTIP_GAP_DP = 10f
+        private const val SELECTED_DOT_DP = 8f
+        private const val SELECTED_GAP_DP = 1.5f
+        private const val SELECTED_RING_DP = 1.5f
+        private const val LIMIT_LINE_WIDTH_DP = 1.5f
+        private const val LIMIT_LINE_DASH_DP = 6f
+        private const val LIMIT_LINE_GAP_DP = 4f
+        private const val X_MARKER_WIDTH_DP = 1f
+        private const val X_MARKER_TEXT_SP = 9f
+        private const val MIN_TIME_LABEL_WIDTH_DP = 32f
+        private const val TIME_LABEL_GAP_DP = 16f
+        private const val NOW_BAND_HALF_DP = 3f
+        private const val NOW_LINE_WIDTH_DP = 1.5f
+        private const val NOW_BAND_ALPHA = 0x26
+        private const val NOW_LINE_ALPHA = 0x70
+        private val GUIDE_COLOR = Color.parseColor("#8F8F8F")
+
+        @JvmStatic
+        internal fun computeCurrentTimeMarkerX(
+            format: ChartValueFormat,
+            minX: Double?,
+            maxX: Double?,
+            nowEpochSec: Double,
+        ): Double? {
+            if (format != ChartValueFormat.TIME_OF_DAY || minX == null || maxX == null) {
+                return null
+            }
+            return if (nowEpochSec in minX..maxX) nowEpochSec else null
+        }
     }
 }

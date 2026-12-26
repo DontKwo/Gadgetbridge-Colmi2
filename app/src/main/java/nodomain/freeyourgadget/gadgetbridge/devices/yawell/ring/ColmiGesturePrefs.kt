@@ -74,7 +74,7 @@ object ColmiGesturePrefs {
     fun getSensitivity(device: GBDevice?): ColmiGestureClassifier.Sensitivity {
         val raw = prefs(device)?.getString(
             PREF_GESTURE_SENSITIVITY,
-            ColmiGestureClassifier.Sensitivity.MEDIUM.prefValue,
+            ColmiGestureClassifier.Sensitivity.LOW.prefValue,
         )
         return ColmiGestureClassifier.Sensitivity.fromPref(raw)
     }

@@ -9,10 +9,14 @@ import android.os.Bundle
 import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
+import android.widget.AdapterView
+import android.widget.ArrayAdapter
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.RadioButton
 import android.widget.RadioGroup
 import android.widget.ScrollView
+import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
 import androidx.localbroadcastmanager.content.LocalBroadcastManager
@@ -320,6 +324,90 @@ class ColmiGestureActivity : AbstractGBActivity() {
         guideBox.addView(detailsText)
         quickGuideCard.addView(guideBox)
         container.addView(quickGuideCard)
+
+        val spellConfigCard = MaterialCardView(this).apply {
+            radius = 12 * dp
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply { bottomMargin = gap }
+        }
+        val spellConfigOuter = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, (12 * dp).toInt(), pad, (12 * dp).toInt())
+        }
+        val spellConfigContent = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+            setPadding(0, (8 * dp).toInt(), 0, 0)
+        }
+        val actionValues = listOf(
+            ColmiGesturePrefs.ACTION_NONE,
+            ColmiGesturePrefs.ACTION_MEDIA_PLAY_PAUSE,
+            ColmiGesturePrefs.ACTION_MEDIA_NEXT,
+            ColmiGesturePrefs.ACTION_MEDIA_PREVIOUS,
+            ColmiGesturePrefs.ACTION_CUSTOM_BROADCAST,
+        )
+        val actionLabels = actionValues.map { formatActionLabel(it) }
+        val prefs = GBApplication.getDeviceSpecificSharedPrefs(device.address)
+        fun addSpellRow(label: String, prefKey: String, defaultVal: String) {
+            spellConfigContent.addView(TextView(this).apply {
+                text = label
+                textSize = 13f
+                setPadding(0, (6 * dp).toInt(), 0, (2 * dp).toInt())
+            })
+            val spinner = Spinner(this).apply {
+                adapter = ArrayAdapter(this@ColmiGestureActivity, android.R.layout.simple_spinner_dropdown_item, actionLabels)
+                val current = prefs?.getString(prefKey, defaultVal) ?: defaultVal
+                setSelection(actionValues.indexOf(current).coerceAtLeast(0))
+                onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+                    override fun onItemSelected(parent: AdapterView<*>?, view: View?, pos: Int, id: Long) {
+                        prefs?.edit()?.putString(prefKey, actionValues[pos])?.apply()
+                        instructionsText.text = guideInstructionsText()
+                    }
+                    override fun onNothingSelected(parent: AdapterView<*>?) {}
+                }
+            }
+            spellConfigContent.addView(spinner)
+        }
+        addSpellRow("Circle (Orbit spell)", ColmiGesturePrefs.PREF_GESTURE_ACTION_CIRCLE, ColmiGesturePrefs.ACTION_MEDIA_NEXT)
+        addSpellRow("Lightning Shake (Zig-Zag spell)", ColmiGesturePrefs.PREF_GESTURE_ACTION_ZIGZAG, ColmiGesturePrefs.ACTION_MEDIA_PREVIOUS)
+        addSpellRow("Palm Flip (Twist spell)", ColmiGesturePrefs.PREF_GESTURE_ACTION_FLIP, ColmiGesturePrefs.ACTION_NONE)
+
+        val customIntentInput = EditText(this).apply {
+            hint = "Custom broadcast Intent action (Tasker / Home Assistant)"
+            setText(ColmiGesturePrefs.getIntentAction(device))
+            setPadding((4 * dp).toInt(), (10 * dp).toInt(), (4 * dp).toInt(), (8 * dp).toInt())
+        }
+        spellConfigContent.addView(customIntentInput)
+        val saveIntentBtn = MaterialButton(
+            this,
+            null,
+            com.google.android.material.R.attr.materialButtonOutlinedStyle,
+        ).apply {
+            text = "Save Custom Intent Action"
+            minimumHeight = (44 * dp).toInt()
+            setOnClickListener {
+                prefs?.edit()?.putString(ColmiGesturePrefs.PREF_GESTURE_INTENT_ACTION, customIntentInput.text.toString().trim())?.apply()
+                GB.toast(this@ColmiGestureActivity, "Saved custom Intent action", Toast.LENGTH_SHORT, GB.INFO)
+            }
+        }
+        spellConfigContent.addView(saveIntentBtn)
+
+        val spellConfigToggle = TextView(this).apply {
+            text = "Spell actions & custom Intent (+)"
+            textSize = 14f
+            setTypeface(null, Typeface.BOLD)
+            setOnClickListener {
+                val expand = spellConfigContent.visibility != View.VISIBLE
+                spellConfigContent.visibility = if (expand) View.VISIBLE else View.GONE
+                text = if (expand) "Spell actions & custom Intent (-)" else "Spell actions & custom Intent (+)"
+            }
+        }
+        spellConfigOuter.addView(spellConfigToggle)
+        spellConfigOuter.addView(spellConfigContent)
+        spellConfigCard.addView(spellConfigOuter)
+        container.addView(spellConfigCard)
 
         logText = TextView(this).apply {
             text = "Gesture event log appears here during Test Mode."

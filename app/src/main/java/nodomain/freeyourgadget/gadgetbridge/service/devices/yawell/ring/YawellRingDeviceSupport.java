@@ -1833,7 +1833,7 @@ public class YawellRingDeviceSupport extends AbstractBTLESingleDeviceSupport {
                 ColmiGesturePrefs.getArmWindowMs(getDevice()),
                 ColmiGesturePrefs.getCooldownMs(getDevice()),
                 ColmiGesturePrefs.getSensitivity(getDevice()),
-                true
+                false
         );
         if (out.getEvent() != ColmiGestureClassifier.EventType.NONE) {
             ColmiGestureDispatcher.onClassifierOutput(

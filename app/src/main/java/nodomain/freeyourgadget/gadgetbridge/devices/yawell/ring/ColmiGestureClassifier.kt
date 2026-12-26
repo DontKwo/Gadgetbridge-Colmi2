@@ -46,6 +46,7 @@ class ColmiGestureClassifier {
         val gy: Double,
         val gz: Double,
         val dynamicG: Double,
+        val magDevG: Double = abs(sqrt(gx * gx + gy * gy + gz * gz) - 1.0),
     )
 
     enum class State {
@@ -179,12 +180,6 @@ class ColmiGestureClassifier {
 
         if (state == State.ARMED) {
             if (timestampMs - armedAtMs > armWindowMs) {
-                if (spellClassificationEnabled && armedMotionStartedMs > 0L && armedCapture.size >= 3) {
-                    val detected = classifySpellPattern(armedCapture, sensitivity)
-                    if (detected != GestureType.NONE) {
-                        return finishTrigger(timestampMs, cooldownMs, detected, armedCapture.maxOfOrNull { it.dynamicG } ?: dynamicG, totalG)
-                    }
-                }
                 state = State.IDLE
                 firstArmPeakMs = 0L
                 clearArmedCapture()
@@ -196,7 +191,7 @@ class ColmiGestureClassifier {
             }
 
             if (spellClassificationEnabled) {
-                return handleArmedSpellSample(timestampMs, gx, gy, gz, dynamicG, totalG, sensitivity, cooldownMs)
+                return handleArmedSpellSample(timestampMs, gx, gy, gz, signal.magDeviationG, dynamicG, totalG, sensitivity, cooldownMs)
             }
 
             if (!isPeak || timestampMs - armedAtMs < ARM_SETTLE_MS) {
@@ -220,6 +215,7 @@ class ColmiGestureClassifier {
         gx: Double,
         gy: Double,
         gz: Double,
+        magDevG: Double,
         dynamicG: Double,
         totalG: Double,
         sensitivity: Sensitivity,
@@ -235,7 +231,7 @@ class ColmiGestureClassifier {
             armedStartGz = gz
             hasArmedStartPosture = true
         }
-        armedCapture.add(ArmedSample(timestampMs, gx, gy, gz, dynamicG))
+        armedCapture.add(ArmedSample(timestampMs, gx, gy, gz, dynamicG, magDevG))
 
         val tiltFromStartDeg = angleDegrees(armedStartGx, armedStartGy, armedStartGz, gx, gy, gz)
         val activeStepG = if (armedCapture.size >= 2) {
@@ -246,7 +242,7 @@ class ColmiGestureClassifier {
         }
 
         val activeThreshold = minSpellActiveDynamicG(sensitivity)
-        val isMovingNow = dynamicG >= activeThreshold || activeStepG >= SPELL_ACTIVE_STEP_G
+        val isMovingNow = dynamicG >= activeThreshold || magDevG >= minSpellMagDevG(sensitivity) * 0.65 || activeStepG >= SPELL_ACTIVE_STEP_G
 
         if (isMovingNow || tiltFromStartDeg >= SPELL_ACTIVE_TILT_DEG) {
             if (armedMotionStartedMs == 0L) {
@@ -273,7 +269,7 @@ class ColmiGestureClassifier {
                 val peakDyn = armedCapture.maxOfOrNull { it.dynamicG } ?: dynamicG
                 return finishTrigger(timestampMs, cooldownMs, detected, peakDyn, totalG)
             }
-            // Too weak to qualify as an intentional gesture: keep listening until real gesture or timeout.
+            // Too weak to qualify as an intentional gesture: reset capture baseline and wait.
             armedMotionStartedMs = 0L
             armedCapture.clear()
             armedStartGx = gx
@@ -379,10 +375,10 @@ class ColmiGestureClassifier {
         const val ARM_SETTLE_MS = 250L
         const val DEFAULT_ARM_WINDOW_MS = 4000L
         const val DEFAULT_COOLDOWN_MS = 3000L
-        const val MIN_IMPULSE_FOR_JERK_G = 0.30
+        const val MIN_IMPULSE_FOR_JERK_G = 0.38
 
-        const val SPELL_ACTIVE_STEP_G = 0.25
-        const val SPELL_ACTIVE_TILT_DEG = 28.0
+        const val SPELL_ACTIVE_STEP_G = 0.30
+        const val SPELL_ACTIVE_TILT_DEG = 35.0
         const val SPELL_MIN_ACTIVE_DURATION_MS = 280L
         const val SPELL_SETTLE_COMPLETE_MS = 360L
 
@@ -430,9 +426,11 @@ class ColmiGestureClassifier {
             var meanY = 0.0
             var meanZ = 0.0
             var maxDyn = 0.0
+            var maxMagDev = 0.0
             var peakCount = 0
             var lastLocalPeakMs = 0L
             val activeFloor = minSpellActiveDynamicG(sensitivity)
+            val magDevFloor = minSpellMagDevG(sensitivity)
 
             for (s in samples) {
                 meanX += s.gx
@@ -441,7 +439,10 @@ class ColmiGestureClassifier {
                 if (s.dynamicG > maxDyn) {
                     maxDyn = s.dynamicG
                 }
-                if (s.dynamicG >= activeFloor &&
+                if (s.magDevG > maxMagDev) {
+                    maxMagDev = s.magDevG
+                }
+                if (s.magDevG >= magDevFloor * 0.75 &&
                     (lastLocalPeakMs == 0L || s.timestampMs - lastLocalPeakMs >= PEAK_DEBOUNCE_MS)
                 ) {
                     peakCount++
@@ -555,29 +556,45 @@ class ColmiGestureClassifier {
             } ?: samples.last()
             val activeSpanMs = (lastActive.timestampMs - firstActive.timestampMs).coerceAtLeast(0L)
 
-            if (n >= 5 &&
-                activeSpanMs >= 600L &&
-                centroidSweepDeg >= 210.0 &&
-                spinConsistency >= 0.55 &&
-                planarity >= 0.36 &&
-                maxRadiusFromMean >= 0.40 &&
-                totalPathG >= 1.45
+            var endCalmCount = 0
+            for (i in maxOf(1, n - 2) until n) {
+                val step = norm3(samples[i].gx - samples[i - 1].gx, samples[i].gy - samples[i - 1].gy, samples[i].gz - samples[i - 1].gz)
+                if (step <= 0.16 && samples[i].magDevG <= 0.22) {
+                    endCalmCount++
+                }
+            }
+
+            if (n >= 6 &&
+                activeSpanMs >= 750L &&
+                centroidSweepDeg >= 235.0 &&
+                spinConsistency >= 0.68 &&
+                planarity >= 0.44 &&
+                maxRadiusFromMean >= 0.42 &&
+                maxMagDev >= 0.34 &&
+                netTiltDeg < 60.0 &&
+                totalPathG >= 1.60
             ) {
                 return GestureType.CIRCLE
             }
 
-            if ((reversals >= 2 || peakCount >= 3) &&
-                totalPathG >= 1.40 &&
-                maxDyn >= activeFloor
+            if (reversals >= 3 &&
+                peakCount >= 2 &&
+                totalPathG >= 1.65 &&
+                maxMagDev >= magDevFloor &&
+                spinConsistency < 0.62
             ) {
                 return GestureType.ZIGZAG
             }
 
-            if (netTiltDeg >= 65.0 && reversals <= 1 && maxDyn < 1.65) {
+            if (netTiltDeg >= 80.0 &&
+                reversals <= 1 &&
+                maxMagDev < 0.85 &&
+                endCalmCount >= 2
+            ) {
                 return GestureType.PALM_FLIP
             }
 
-            if (maxDyn >= activeFloor) {
+            if (maxMagDev >= magDevFloor && maxDyn >= activeFloor && reversals <= 2) {
                 return GestureType.WAVE_OR_FLICK
             }
 
@@ -586,9 +603,17 @@ class ColmiGestureClassifier {
 
         private fun minSpellActiveDynamicG(sensitivity: Sensitivity): Double {
             return when (sensitivity) {
-                Sensitivity.LOW -> 0.50
-                Sensitivity.MEDIUM -> 0.35
-                Sensitivity.HIGH -> 0.24
+                Sensitivity.LOW -> 0.72
+                Sensitivity.MEDIUM -> 0.50
+                Sensitivity.HIGH -> 0.35
+            }
+        }
+
+        private fun minSpellMagDevG(sensitivity: Sensitivity): Double {
+            return when (sensitivity) {
+                Sensitivity.LOW -> 0.65
+                Sensitivity.MEDIUM -> 0.48
+                Sensitivity.HIGH -> 0.35
             }
         }
 
