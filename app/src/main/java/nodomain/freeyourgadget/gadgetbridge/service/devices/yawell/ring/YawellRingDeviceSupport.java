@@ -124,8 +124,8 @@ public class YawellRingDeviceSupport extends AbstractBTLESingleDeviceSupport {
     private static final long RAW_STOP_RETRY_INTERVAL_MS = 300L;
     private static final long RAW_STRAY_STOP_COOLDOWN_MS = 500L;
     private static final long RAW_STOP_SILENT_CONFIRM_DELAY_MS = 1800L;
-    private static final long ACCEL_POLL_MIN_INTERVAL_MS = 60L;
-    private static final long ACCEL_POLL_FALLBACK_MS = 280L;
+    private static final long ACCEL_POLL_MIN_INTERVAL_MS = 20L;
+    private static final long ACCEL_POLL_FALLBACK_MS = 450L;
     private static final int RAW_STOP_RETRY_COUNT = 5;
     private static final String PREF_RAW_STREAM_DIRTY = "colmi_raw_stream_dirty";
     private final Runnable syncTimeoutRunnable = this::onSyncTimeout;
@@ -586,9 +586,10 @@ public class YawellRingDeviceSupport extends AbstractBTLESingleDeviceSupport {
                 case YawellRingConstants.CMD_RAW_SENSOR: {
                     long sampleNow = System.currentTimeMillis();
                     lastRawPacketReceivedMs = sampleNow;
-                    accelPollPending = false;
-                    backgroundTasksHandler.removeCallbacks(rawAccelPollFallbackRunnable);
+                    int subtype = value.length >= 2 ? (value[1] & 0xff) : -1;
                     if (!wantAccelPoll()) {
+                        accelPollPending = false;
+                        backgroundTasksHandler.removeCallbacks(rawAccelPollFallbackRunnable);
                         accelStreamActive = false;
                         // Ignore a single trailing 0xA1 0x03 response shortly after our own poll.
                         boolean likelyUnsolicitedStream = isRawStreamDirty()
@@ -600,7 +601,7 @@ public class YawellRingDeviceSupport extends AbstractBTLESingleDeviceSupport {
                     }
                     ColmiPacketDecoder.RawAccelSample accel = ColmiPacketDecoder.decodeRawSensor0xA1(value);
                     Intent rawIntent = new Intent(YawellRingConstants.ACTION_COLMI_RAW_SENSOR);
-                    rawIntent.putExtra(YawellRingConstants.EXTRA_RAW_SUBTYPE, value.length >= 2 ? (value[1] & 0xff) : -1);
+                    rawIntent.putExtra(YawellRingConstants.EXTRA_RAW_SUBTYPE, subtype);
                     rawIntent.putExtra(YawellRingConstants.EXTRA_RAW_HEX, ColmiPacketDecoder.formatHex(value));
                     rawIntent.putExtra(YawellRingConstants.EXTRA_RAW_TIMESTAMP, sampleNow);
                     if (accel != null) {
@@ -628,7 +629,11 @@ public class YawellRingDeviceSupport extends AbstractBTLESingleDeviceSupport {
                         }
                     }
                     LocalBroadcastManager.getInstance(getContext()).sendBroadcast(rawIntent);
-                    scheduleNextAccelPoll(ACCEL_POLL_MIN_INTERVAL_MS);
+                    if (subtype == 0x03) {
+                        accelPollPending = false;
+                        backgroundTasksHandler.removeCallbacks(rawAccelPollFallbackRunnable);
+                        scheduleNextAccelPoll(ACCEL_POLL_MIN_INTERVAL_MS);
+                    }
                     break;
                 }
                 default:

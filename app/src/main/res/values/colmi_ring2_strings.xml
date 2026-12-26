@@ -73,11 +73,11 @@
     <string name="colmi_force_stop_sensors_title">Stop sensors &amp; flashing LEDs now</string>
     <string name="colmi_force_stop_sensors_summary">Disables wave/0xA1/optical commands and retries cleanup</string>
     <string name="colmi_force_stop_sensors_toast">Sent sensor &amp; LED stop commands</string>
-    <string name="colmi_reboot_ring_title">Reboot ring (clears stuck LEDs without charger)</string>
-    <string name="colmi_reboot_ring_summary">Sends 0x08 0x01 reset command (~10–30s reconnect) to clear latched firmware LED state</string>
-    <string name="colmi_reboot_ring_confirm_msg">Sends 0x08 0x01 (Reboot Ring) over BLE. The ring will disconnect for 10–30 seconds and reset its hardware LEDs and sensors without erasing your synced phone data.\n\n(If your firmware powers off instead of rebooting, briefly place it on the charger to wake it.)</string>
-    <string name="colmi_reboot_ring_confirm_btn">Reboot Ring</string>
-    <string name="colmi_reboot_ring_toast">Sent reboot command (0x08 0x01); wait ~15–30s for reconnect</string>
+    <string name="colmi_reboot_ring_title">Power off ring (clears stuck LEDs)</string>
+    <string name="colmi_reboot_ring_summary">Sends 0x08 0x01 shutdown to clear latched LEDs (place briefly on charger to wake)</string>
+    <string name="colmi_reboot_ring_confirm_msg">Sends 0x08 0x01 to shut down the ring cleanly without erasing your synced phone data.\n\nBriefly place the ring on its charger afterward to wake it back up.</string>
+    <string name="colmi_reboot_ring_confirm_btn">Power Off Ring</string>
+    <string name="colmi_reboot_ring_toast">Sent 0x08 0x01 power-off command; place briefly on charger to wake</string>
     <string name="colmi_gesture_sensitivity_title">Flick sensitivity</string>
     <string name="colmi_gesture_arm_window_title">Arm command window</string>
     <string name="colmi_gesture_cooldown_title">Post-trigger cooldown</string>
