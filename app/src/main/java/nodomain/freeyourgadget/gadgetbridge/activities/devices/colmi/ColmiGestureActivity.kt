@@ -148,10 +148,11 @@ class ColmiGestureActivity : AbstractGBActivity() {
                         return
                     }
 
-                    stateText.text = if (spell.isNotEmpty() && spell != "None") {
-                        "State: $st ($ev · $spell)"
-                    } else {
-                        "State: $st ($ev)"
+                    stateText.text = when {
+                        ev == "VERIFY_STARTED" -> "State: CHECKING... (shake/flick firmly to confirm)"
+                        ev == "ARMED" -> "State: ARMED! Pause briefly, then do Circle / Shake / Flip"
+                        spell.isNotEmpty() && spell != "None" -> "State: $st ($ev · $spell)"
+                        else -> "State: $st ($ev)"
                     }
                     appendLog("${dateFormat.format(Date(ts))}  [$ev] dyn=${String.format(Locale.US, "%.2f", dyn)}g -> $summary")
                 }
@@ -584,11 +585,11 @@ class ColmiGestureActivity : AbstractGBActivity() {
         stateText.text = if (enable) {
             when (activeTestMode) {
                 ColmiGesturePrefs.MODE_HYBRID_WAVE_ACCEL ->
-                    "State: LISTENING (Flick-Flick to Arm -> Circle, Shake, Flip, or Flick)"
+                    "State: LISTENING (Brisk ~0.7s shake to Arm -> Circle, Shake, or Flip)"
                 ColmiGesturePrefs.MODE_ACCEL_A1 ->
                     "State: LISTENING (0xA1:03 poll: 2 crisp flicks to Arm -> cast a Spell)"
                 else ->
-                    "State: LISTENING (Smart Wave: Flick-Flick -> triggers action, walking ignored)"
+                    "State: LISTENING (Smart Wave: brisk shake / Flick-Flick triggers action)"
             }
         } else {
             "State: IDLE (stopped)"
@@ -604,9 +605,9 @@ class ColmiGestureActivity : AbstractGBActivity() {
             }
         } else {
             when (activeTestMode) {
-                ColmiGesturePrefs.MODE_HYBRID_WAVE_ACCEL -> "Start Low-Power Spells Test (Flick-Flick -> 0xA1)"
+                ColmiGesturePrefs.MODE_HYBRID_WAVE_ACCEL -> "Start Low-Power Spells Test (Shake Arm -> 0xA1)"
                 ColmiGesturePrefs.MODE_ACCEL_A1 -> "Start Accel Test Mode (dry-run 0xA1 0x03)"
-                else -> "Start Smart Wave Test (0x02 wake + crisp verify)"
+                else -> "Start Smart Wave Test (0x02 wake + shake verify)"
             }
         }
     }
@@ -614,28 +615,27 @@ class ColmiGestureActivity : AbstractGBActivity() {
     private fun idleLiveLabel(): String {
         return when (activeTestMode) {
             ColmiGesturePrefs.MODE_HYBRID_WAVE_ACCEL ->
-                "Mode: Low-Power Spells | Zero idle polling, walk-proof snap arm"
+                "Mode: Low-Power Spells | Zero idle polling, walk-proof shake arm"
             ColmiGesturePrefs.MODE_ACCEL_A1 ->
                 "Mode: 0xA1 0x03 Continuous Poll | Sensitivity: ${ColmiGesturePrefs.getSensitivity(device).name}"
             else ->
-                "Mode: Smart Wave | Zero idle polling, verifies crisp flick on wake"
+                "Mode: Smart Wave | Zero idle polling, verifies brisk shake on wake"
         }
     }
 
     private fun guideInstructionsText(): String {
         val spellList =
-            "Spells inside 4s ARMED window (pause ~0.35s after buzz, then cast + pause):\n" +
+            "Spells inside ARMED window (pause ~0.4s after buzz, then cast + hold):\n" +
                 "• Circle (smooth ~1-1.5s air circle, any direction) -> ${formatActionLabel(ColmiGesturePrefs.getActionForGesture(device, ColmiGestureClassifier.GestureType.CIRCLE))}\n" +
-                "• Lightning Shake (~0.7s brisk shake) -> ${formatActionLabel(ColmiGesturePrefs.getActionForGesture(device, ColmiGestureClassifier.GestureType.ZIGZAG))}\n" +
-                "• Palm Flip (calm ~180° turn + hold) -> ${formatActionLabel(ColmiGesturePrefs.getActionForGesture(device, ColmiGestureClassifier.GestureType.PALM_FLIP))}\n" +
-                "• Quick Flick (1 sharp snap-back chop) -> ${formatActionLabel(ColmiGesturePrefs.getAction(device))}"
+                "• Lightning Shake (~0.7s rapid back-and-forth) -> ${formatActionLabel(ColmiGesturePrefs.getActionForGesture(device, ColmiGestureClassifier.GestureType.ZIGZAG))}\n" +
+                "• Palm Flip (calm ~180° turn + hold still) -> ${formatActionLabel(ColmiGesturePrefs.getActionForGesture(device, ColmiGestureClassifier.GestureType.PALM_FLIP))}"
         return when (activeTestMode) {
             ColmiGesturePrefs.MODE_HYBRID_WAVE_ACCEL ->
-                "1. Arm: Quick Flick-Flick (~0.4-1.5s apart -> 1 buzz ARMED)\n2. Walking is silently ignored (0 buzz).\n$spellList"
+                "1. Arm: Do a brisk ~0.7s shake (2-3 quick shakes -> 1 buzz ARMED). Walking stays silent.\n$spellList"
             ColmiGesturePrefs.MODE_ACCEL_A1 ->
-                "1. Arm: 2 crisp wrist snaps (~0.3-1.5s apart -> 1 buzz)\n2. Cast within arm window (then pause ~0.35s):\n$spellList"
+                "1. Arm: 2 crisp wrist snaps (~0.3-1.8s apart -> 1 buzz)\n$spellList"
             else ->
-                "1. Quick Flick-Flick (~0.4-1.5s apart): flick 1 wakes hardware 0x02, flick 2 confirms crisp snap -> triggers (2 buzzes).\n2. Normal walking waves stay silent and time out cleanly."
+                "1. Do a brisk ~0.7s wrist shake (or spaced Flick -> pause 0.5s -> Flick): wakes 0x02 and confirms on 0xA1 -> triggers (2 buzzes).\n2. Normal walking waves stay silent and time out cleanly."
         }
     }
 

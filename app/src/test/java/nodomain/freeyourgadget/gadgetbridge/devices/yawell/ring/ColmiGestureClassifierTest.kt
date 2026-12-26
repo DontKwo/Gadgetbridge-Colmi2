@@ -15,49 +15,14 @@ class ColmiGestureClassifierTest {
             assertEquals(ColmiGestureClassifier.State.IDLE, out.state)
             t += 100L
         }
-        // Single bump (step = 2.6g) -> stays IDLE waiting for second crisp flick
         val bump = classifier.onSample(t, 2.5, 0.0, 0.0)
         assertEquals(ColmiGestureClassifier.EventType.NONE, bump.event)
         assertEquals(ColmiGestureClassifier.State.IDLE, bump.state)
 
-        // Pair window expires, another bump starts fresh pair, still IDLE
-        t += 1800L
+        t += 2000L
         val secondLateBump = classifier.onSample(t, 2.5, 0.0, 0.0)
         assertEquals(ColmiGestureClassifier.EventType.NONE, secondLateBump.event)
         assertEquals(ColmiGestureClassifier.State.IDLE, secondLateBump.state)
-    }
-
-    @Test
-    fun doubleFlickArmsThenCommandFlickTriggersAndEntersCooldown() {
-        val classifier = ColmiGestureClassifier()
-        assertEquals(
-            ColmiGestureClassifier.EventType.NONE,
-            classifier.onSample(1000L, 2.6, 0.0, 0.0).event,
-        )
-        val armed = classifier.onSample(1400L, 0.0, 2.7, 0.0)
-        assertEquals(ColmiGestureClassifier.EventType.ARMED, armed.event)
-        assertEquals(ColmiGestureClassifier.State.ARMED, armed.state)
-
-        // Flick during settle (<320ms) ignored
-        assertEquals(
-            ColmiGestureClassifier.EventType.NONE,
-            classifier.onSample(1550L, 2.6, 0.0, 0.0).event,
-        )
-
-        // Command flick at 1950ms -> TRIGGERED -> COOLDOWN
-        val trig = classifier.onSample(1950L, 0.0, 0.0, 2.8)
-        assertEquals(ColmiGestureClassifier.EventType.TRIGGERED, trig.event)
-        assertEquals(ColmiGestureClassifier.State.COOLDOWN, trig.state)
-
-        // Ignored during cooldown
-        val duringCooldown = classifier.onSample(2500L, 2.9, 0.0, 0.0, cooldownMs = 3000L)
-        assertEquals(ColmiGestureClassifier.EventType.NONE, duringCooldown.event)
-        assertEquals(ColmiGestureClassifier.State.COOLDOWN, duringCooldown.state)
-
-        // After cooldown expires -> back to IDLE
-        val afterCooldown = classifier.onSample(5100L, 2.6, 0.0, 0.0, cooldownMs = 3000L)
-        assertEquals(ColmiGestureClassifier.EventType.NONE, afterCooldown.event)
-        assertEquals(ColmiGestureClassifier.State.IDLE, afterCooldown.state)
     }
 
     @Test
@@ -88,42 +53,73 @@ class ColmiGestureClassifierTest {
     fun sensitivityAdjustsSnapThresholdCleanly() {
         val cLow = ColmiGestureClassifier()
         val cHigh = ColmiGestureClassifier()
-        // Soft snap: step ~ 1.85g -> >= HIGH (1.65g), < LOW (2.45g)
+        // Soft snap: step ~ 1.55g -> >= HIGH (1.45g), < LOW (1.85g)
         cLow.onSample(1000L, 0.0, 0.0, 1.0, sensitivity = ColmiGestureClassifier.Sensitivity.LOW)
-        cLow.onSample(1100L, 1.85, 0.0, 1.0, sensitivity = ColmiGestureClassifier.Sensitivity.LOW)
+        cLow.onSample(1100L, 1.55, 0.0, 1.0, sensitivity = ColmiGestureClassifier.Sensitivity.LOW)
         val outLow = cLow.onSample(1450L, 0.0, 0.0, 2.05, sensitivity = ColmiGestureClassifier.Sensitivity.LOW)
         assertEquals(ColmiGestureClassifier.State.IDLE, outLow.state)
 
         cHigh.onSample(1000L, 0.0, 0.0, 1.0, sensitivity = ColmiGestureClassifier.Sensitivity.HIGH)
-        cHigh.onSample(1100L, 1.85, 0.0, 1.0, sensitivity = ColmiGestureClassifier.Sensitivity.HIGH)
+        cHigh.onSample(1100L, 1.55, 0.0, 1.0, sensitivity = ColmiGestureClassifier.Sensitivity.HIGH)
         val outHigh = cHigh.onSample(1450L, 0.0, 0.0, 2.05, sensitivity = ColmiGestureClassifier.Sensitivity.HIGH)
         assertEquals(ColmiGestureClassifier.State.ARMED, outHigh.state)
     }
 
     @Test
-    fun smartWaveVerifyWakesOnWaveIgnoresWalkAndConfirmsCrispFlick() {
+    fun smartWaveVerifyWakesOnWaveConfirmsCrispSnapEvenImmediately() {
         val classifier = ColmiGestureClassifier()
         val wake = classifier.onWavePulse(1000L, armForSpellWindow = false, verifyWithAccel = true)
         assertEquals(ColmiGestureClassifier.EventType.VERIFY_STARTED, wake.event)
         assertEquals(ColmiGestureClassifier.State.VERIFYING, wake.state)
 
-        // Duplicate 0x02 bounce while verifying is ignored
         assertEquals(
             ColmiGestureClassifier.EventType.NONE,
             classifier.onWavePulse(1300L, armForSpellWindow = false, verifyWithAccel = true).event,
         )
 
-        // Real flick after verify settle -> TRIGGERED immediately
-        classifier.onSample(1250L, 0.0, 0.0, 1.0, sensitivity = ColmiGestureClassifier.Sensitivity.LOW)
-        val confirmed = classifier.onSample(1360L, 2.6, 0.5, 0.1, sensitivity = ColmiGestureClassifier.Sensitivity.LOW)
+        // First polled sample after wake (at +180ms) with strong snap triggers Smart Wave immediately
+        val confirmed = classifier.onSample(1180L, 2.5, 0.5, 0.1, sensitivity = ColmiGestureClassifier.Sensitivity.LOW)
         assertEquals(ColmiGestureClassifier.EventType.TRIGGERED, confirmed.event)
         assertEquals(ColmiGestureClassifier.GestureType.WAVE_OR_FLICK, confirmed.gesture)
         assertEquals(ColmiGestureClassifier.State.COOLDOWN, confirmed.state)
     }
 
     @Test
+    fun singleFlickReboundInsideArmedNeverFalselyTriggersSpell() {
+        // Real 10 Hz single flick trace must NOT fire Quick Flick or any spell in Spells mode
+        val classifier = ColmiGestureClassifier()
+        classifier.onWavePulse(100L, armForSpellWindow = true, verifyWithAccel = true)
+        classifier.onSample(300L, 2.8, 0.0, 0.0, spellClassificationEnabled = true)
+        assertEquals(ColmiGestureClassifier.State.ARMED, classifier.state)
+
+        val singleFlickRebound = listOf(
+            listOf(630L, 0.4063, 0.9297, 0.0234),
+            listOf(774L, 0.4063, 0.9297, 0.0234),
+            listOf(872L, -1.1094, -4.0, 1.125),
+            listOf(973L, 3.2578, 1.3984, 3.25),
+            listOf(1073L, 0.4297, 0.6016, 0.0313),
+            listOf(1177L, 0.3672, 0.8203, 0.0625),
+            listOf(1263L, 0.6484, 0.7031, 0.0234),
+            listOf(1371L, 0.7031, 0.7188, -0.0703),
+            listOf(1480L, 0.7031, 0.7188, -0.0703),
+        )
+        for (row in singleFlickRebound) {
+            val out = classifier.onSample(
+                row[0] as Long,
+                row[1] as Double,
+                row[2] as Double,
+                row[3] as Double,
+                sensitivity = ColmiGestureClassifier.Sensitivity.LOW,
+                armWindowMs = 4500L,
+                spellClassificationEnabled = true,
+            )
+            assertEquals(ColmiGestureClassifier.GestureType.NONE, out.gesture)
+            assertEquals(false, out.event == ColmiGestureClassifier.EventType.TRIGGERED)
+        }
+    }
+
+    @Test
     fun realRecordedWalkingNeverVerifiesOrTriggersSpells() {
-        // Real 10 Hz COLMI Ring 2 trace captured during brisk walking arm-swings
         val walkSamples = listOf(
             listOf(7009L, 0.7578, -0.1328, 1.1484),
             listOf(7107L, 0.6875, 0.3359, 1.3984),
@@ -153,7 +149,6 @@ class ColmiGestureClassifierTest {
         )
 
         val verifyClassifier = ColmiGestureClassifier()
-        // Simulate accidental hardware 0x02 wake while walking
         assertEquals(
             ColmiGestureClassifier.EventType.VERIFY_STARTED,
             verifyClassifier.onWavePulse(7000L, armForSpellWindow = true, verifyWithAccel = true).event,
@@ -171,18 +166,24 @@ class ColmiGestureClassifierTest {
             assertEquals(false, out.event == ColmiGestureClassifier.EventType.ARMED)
             assertEquals(false, out.event == ColmiGestureClassifier.EventType.TRIGGERED)
         }
+        val expired = verifyClassifier.pollTimeout(
+            7000L + ColmiGestureClassifier.VERIFY_WINDOW_MS + 100L,
+            sensitivity = ColmiGestureClassifier.Sensitivity.LOW,
+        )
+        assertEquals(ColmiGestureClassifier.EventType.DISARMED_TIMEOUT, expired.event)
         assertEquals(ColmiGestureClassifier.State.IDLE, verifyClassifier.state)
     }
 
     @Test
-    fun realRecordedSpellsAllClassifyAccuratelyAtTenHz() {
-        fun armAndFeed(trace: List<List<Number>>): ColmiGestureClassifier.Output? {
+    fun realRecordedThreeSpellsClassifyAccuratelyAtTenHz() {
+        fun armCalmAndFeed(trace: List<List<Number>>): ColmiGestureClassifier.Output? {
             val c = ColmiGestureClassifier()
-            val t0 = trace.first()[0].toLong() - 800L
-            // Wake + confirm crisp snap to enter ARMED cleanly
+            val t0 = trace.first()[0].toLong() - 1000L
             c.onWavePulse(t0, armForSpellWindow = true, verifyWithAccel = true)
-            c.onSample(t0 + 250L, 0.0, 0.0, 1.0, spellClassificationEnabled = true)
-            c.onSample(t0 + 350L, 2.8, 0.0, 0.0, spellClassificationEnabled = true)
+            // Confirm snap, then two calm settle samples before casting spell
+            c.onSample(t0 + 200L, 2.8, 0.0, 0.0, spellClassificationEnabled = true)
+            c.onSample(t0 + 600L, 0.0, 0.0, 1.0, spellClassificationEnabled = true)
+            c.onSample(t0 + 700L, 0.0, 0.0, 1.0, spellClassificationEnabled = true)
             for (row in trace) {
                 val out = c.onSample(
                     row[0].toLong(),
@@ -197,7 +198,6 @@ class ColmiGestureClassifierTest {
                     return out
                 }
             }
-            // Extra steady sample to let settle trigger if last point ended moving
             val last = trace.last()
             for (k in 1..4) {
                 val out = c.onSample(
@@ -215,18 +215,6 @@ class ColmiGestureClassifierTest {
             }
             return null
         }
-
-        val realFlick = listOf(
-            listOf(630, 0.4063, 0.9297, 0.0234),
-            listOf(774, 0.4063, 0.9297, 0.0234),
-            listOf(872, -1.1094, -4.0, 1.125),
-            listOf(973, 3.2578, 1.3984, 3.25),
-            listOf(1073, 0.4297, 0.6016, 0.0313),
-            listOf(1177, 0.3672, 0.8203, 0.0625),
-            listOf(1263, 0.6484, 0.7031, 0.0234),
-            listOf(1371, 0.7031, 0.7188, -0.0703),
-        )
-        assertEquals(ColmiGestureClassifier.GestureType.WAVE_OR_FLICK, armAndFeed(realFlick)?.gesture)
 
         val realCircle = listOf(
             listOf(2945, -0.1875, 0.9531, 0.0391),
@@ -251,7 +239,7 @@ class ColmiGestureClassifierTest {
             listOf(4799, -0.1328, 1.0313, 0.0469),
             listOf(4900, -0.1484, 1.0, 0.0469),
         )
-        assertEquals(ColmiGestureClassifier.GestureType.CIRCLE, armAndFeed(realCircle)?.gesture)
+        assertEquals(ColmiGestureClassifier.GestureType.CIRCLE, armCalmAndFeed(realCircle)?.gesture)
 
         val realPalmFlip = listOf(
             listOf(1115, 0.9922, -0.4766, -0.0703),
@@ -267,7 +255,7 @@ class ColmiGestureClassifierTest {
             listOf(2333, -0.8594, 0.4063, -0.2188),
             listOf(2425, -0.9141, 0.4219, -0.2031),
         )
-        assertEquals(ColmiGestureClassifier.GestureType.PALM_FLIP, armAndFeed(realPalmFlip)?.gesture)
+        assertEquals(ColmiGestureClassifier.GestureType.PALM_FLIP, armCalmAndFeed(realPalmFlip)?.gesture)
 
         val realShake = listOf(
             listOf(983, -0.125, 0.9922, 0.2266),
@@ -284,6 +272,6 @@ class ColmiGestureClassifierTest {
             listOf(2540, 0.6484, 0.6641, 0.1016),
             listOf(2638, 0.6797, 0.7891, 0.1406),
         )
-        assertEquals(ColmiGestureClassifier.GestureType.ZIGZAG, armAndFeed(realShake)?.gesture)
+        assertEquals(ColmiGestureClassifier.GestureType.ZIGZAG, armCalmAndFeed(realShake)?.gesture)
     }
 }

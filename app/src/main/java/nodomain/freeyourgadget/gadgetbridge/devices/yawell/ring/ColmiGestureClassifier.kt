@@ -9,6 +9,9 @@ import kotlin.math.sqrt
 /**
  * Walking-immune gesture and 3D rotation-invariant spell classifier driven by
  * hardware 0x02:02 wake pulses and 10 Hz 0xA1:03 accelerometer captures (in g).
+ *
+ * Inside Low-Power Spells / Accel Spell mode, Quick Flick is intentionally excluded
+ * so double-flick/shake arming never self-triggers a flick action.
  */
 class ColmiGestureClassifier {
 
@@ -21,9 +24,9 @@ class ColmiGestureClassifier {
         val spellCoreMdG: Double,
         val spellMinMagDevG: Double,
     ) {
-        LOW("low", 1.40, 2.45, 1.40, 2.45, 1.30, 1.15),
-        MEDIUM("medium", 1.15, 2.05, 1.20, 2.10, 1.15, 1.00),
-        HIGH("high", 0.85, 1.65, 0.95, 1.75, 0.95, 0.85);
+        LOW("low", 1.32, 1.85, 1.32, 2.00, 1.15, 1.05),
+        MEDIUM("medium", 1.15, 1.65, 1.18, 1.80, 1.00, 0.90),
+        HIGH("high", 0.85, 1.45, 0.95, 1.55, 0.85, 0.75);
 
         companion object {
             @JvmStatic
@@ -89,8 +92,10 @@ class ColmiGestureClassifier {
     private var lastPeakMs: Long = 0L
     private var armedAtMs: Long = 0L
     private var armedReadyForBaseline: Boolean = false
+    private var armedCalmCount: Int = 0
     private var cooldownUntilMs: Long = 0L
     private var hasPrevSample: Boolean = false
+    private var prevTimestampMs: Long = 0L
     private var prevGx: Double = 0.0
     private var prevGy: Double = 0.0
     private var prevGz: Double = 0.0
@@ -111,8 +116,10 @@ class ColmiGestureClassifier {
         lastPeakMs = 0L
         armedAtMs = 0L
         armedReadyForBaseline = false
+        armedCalmCount = 0
         cooldownUntilMs = 0L
         hasPrevSample = false
+        prevTimestampMs = 0L
         prevGx = 0.0
         prevGy = 0.0
         prevGz = 0.0
@@ -129,9 +136,6 @@ class ColmiGestureClassifier {
         hasArmedStartPosture = false
     }
 
-    /**
-     * Checks whether a silent VERIFYING wake or an ARMED spell window expired.
-     */
     fun pollTimeout(
         timestampMs: Long,
         armWindowMs: Long = DEFAULT_ARM_WINDOW_MS,
@@ -184,16 +188,19 @@ class ColmiGestureClassifier {
         cooldownMs: Long = DEFAULT_COOLDOWN_MS,
         spellClassificationEnabled: Boolean = false,
     ): Output {
-        val signal = computeSignal(gx, gy, gz, prevGx, prevGy, prevGz, hasPrevSample)
-        val stepG = if (hasPrevSample) norm3(gx - prevGx, gy - prevGy, gz - prevGz) else 0.0
+        val consecutive = hasPrevSample && (timestampMs - prevTimestampMs in 1L..MAX_STEP_GAP_MS)
+        val signal = computeSignal(gx, gy, gz, prevGx, prevGy, prevGz, consecutive)
+        val stepG = if (consecutive) norm3(gx - prevGx, gy - prevGy, gz - prevGz) else 0.0
         hasPrevSample = true
+        prevTimestampMs = timestampMs
         prevGx = gx
         prevGy = gy
         prevGz = gz
 
         val totalG = signal.totalG
         val dynamicG = signal.dynamicG
-        val isArmSnap = stepG >= sensitivity.armStepG || signal.magDeviationG >= sensitivity.armMdG
+        val isArmSnap = (stepG >= sensitivity.armStepG && signal.magDeviationG >= MIN_IMPULSE_FOR_ARM_G) ||
+            signal.magDeviationG >= sensitivity.armMdG
         val isPeak = isArmSnap && (lastPeakMs == 0L || timestampMs - lastPeakMs >= PEAK_DEBOUNCE_MS)
 
         if (state == State.COOLDOWN) {
@@ -215,7 +222,7 @@ class ColmiGestureClassifier {
                 clearArmedCapture()
                 return Output(EventType.DISARMED_TIMEOUT, state, dynamicG, totalG, GestureType.NONE, "verify_timeout")
             }
-            if (timestampMs - verifyStartedMs < VERIFY_SETTLE_MS || !isArmSnap) {
+            if (!isArmSnap) {
                 return Output(EventType.NONE, state, dynamicG, totalG, GestureType.NONE)
             }
             lastPeakMs = timestampMs
@@ -223,6 +230,7 @@ class ColmiGestureClassifier {
                 clearArmedCapture()
                 armedAtMs = timestampMs
                 armedReadyForBaseline = false
+                armedCalmCount = 0
                 state = State.ARMED
                 val dbg = String.format(Locale.US, "arm step=%.2fg md=%.2fg", stepG, signal.magDeviationG)
                 Output(EventType.ARMED, state, maxOf(dynamicG, stepG), totalG, GestureType.NONE, dbg)
@@ -295,7 +303,12 @@ class ColmiGestureClassifier {
         }
         if (!armedReadyForBaseline) {
             val isCalm = magDevG <= SPELL_CALM_MD_G && stepG <= SPELL_CALM_STEP_G
-            if (!isCalm && elapsedSinceArm < ARM_FORCE_READY_MS) {
+            if (isCalm) {
+                armedCalmCount++
+            } else {
+                armedCalmCount = 0
+            }
+            if (armedCalmCount < REQUIRED_CALM_SAMPLES_TO_START && elapsedSinceArm < ARM_FORCE_READY_MS) {
                 return Output(EventType.NONE, state, dynamicG, totalG, GestureType.NONE)
             }
             armedReadyForBaseline = true
@@ -324,8 +337,6 @@ class ColmiGestureClassifier {
         if (movingNow || tiltFromStartDeg >= SPELL_ACTIVE_TILT_DEG) {
             if (armedMotionStartedMs == 0L) {
                 armedMotionStartedMs = timestampMs
-                // Keep at most 2 quiet baseline samples right before motion began so idle waits
-                // before casting do not dilute centroid / spin / path calculations.
                 while (armedCapture.size > 3) {
                     armedCapture.removeAt(0)
                 }
@@ -338,7 +349,6 @@ class ColmiGestureClassifier {
                 armedLastActiveMs = timestampMs
             }
         } else if (armedMotionStartedMs == 0L) {
-            // Slide fresh 2-sample baseline while resting inside ARMED window.
             while (armedCapture.size > 2) {
                 armedCapture.removeAt(0)
             }
@@ -361,7 +371,6 @@ class ColmiGestureClassifier {
                 return finishTrigger(timestampMs, cooldownMs, detected, peakDyn, totalG, dbg)
             }
             if (settledForMs >= SPELL_ABORT_CALM_MS) {
-                // Gesture was too weak or ambiguous: reset baseline and let user try again inside window.
                 armedMotionStartedMs = 0L
                 armedLastActiveMs = 0L
                 while (armedCapture.size > 2) {
@@ -376,12 +385,6 @@ class ColmiGestureClassifier {
         return Output(EventType.NONE, state, dynamicG, totalG, GestureType.NONE)
     }
 
-    /**
-     * Handles a hardware-detected wave notification (0x02 0x02).
-     * When [verifyWithAccel] is true, enters a brief silent [State.VERIFYING] check so normal
-     * walking never arms/triggers, while a crisp snap/flick promotes either to [EventType.TRIGGERED]
-     * (Smart Wave) or [EventType.ARMED] (Low-Power Spells).
-     */
     @JvmOverloads
     fun onWavePulse(
         timestampMs: Long,
@@ -412,6 +415,7 @@ class ColmiGestureClassifier {
                 return Output(EventType.NONE, state, 1.0, 1.0, GestureType.NONE)
             }
             clearArmedCapture()
+            hasPrevSample = false
             verifyStartedMs = timestampMs
             verifyArmForSpells = armForSpellWindow
             lastPeakMs = timestampMs
@@ -425,6 +429,7 @@ class ColmiGestureClassifier {
             clearArmedCapture()
             armedAtMs = timestampMs
             armedReadyForBaseline = false
+            armedCalmCount = 0
             state = State.ARMED
             lastPeakMs = timestampMs
             return Output(EventType.ARMED, state, 1.0, 1.0, GestureType.NONE)
@@ -443,6 +448,7 @@ class ColmiGestureClassifier {
             clearArmedCapture()
             armedAtMs = timestampMs
             armedReadyForBaseline = false
+            armedCalmCount = 0
             state = State.ARMED
             return Output(EventType.ARMED, state, 1.0, 1.0, GestureType.NONE)
         }
@@ -456,6 +462,7 @@ class ColmiGestureClassifier {
             clearArmedCapture()
             armedAtMs = timestampMs
             armedReadyForBaseline = false
+            armedCalmCount = 0
             state = State.ARMED
             return EventType.ARMED
         }
@@ -467,6 +474,7 @@ class ColmiGestureClassifier {
             clearArmedCapture()
             armedAtMs = timestampMs
             armedReadyForBaseline = false
+            armedCalmCount = 0
             state = State.ARMED
             EventType.ARMED
         } else {
@@ -492,23 +500,25 @@ class ColmiGestureClassifier {
 
     companion object {
         const val PEAK_DEBOUNCE_MS = 140L
+        const val MAX_STEP_GAP_MS = 450L
         const val ARM_PAIR_MIN_GAP_MS = 150L
-        const val ARM_PAIR_MAX_GAP_MS = 1500L
-        const val ARM_SETTLE_MS = 320L
-        const val ARM_FORCE_READY_MS = 650L
-        const val VERIFY_WINDOW_MS = 2200L
-        const val VERIFY_SETTLE_MS = 220L
-        const val DEFAULT_ARM_WINDOW_MS = 4000L
+        const val ARM_PAIR_MAX_GAP_MS = 1800L
+        const val ARM_SETTLE_MS = 350L
+        const val ARM_FORCE_READY_MS = 950L
+        const val REQUIRED_CALM_SAMPLES_TO_START = 2
+        const val VERIFY_WINDOW_MS = 2800L
+        const val DEFAULT_ARM_WINDOW_MS = 4500L
         const val DEFAULT_COOLDOWN_MS = 3000L
         const val MIN_IMPULSE_FOR_JERK_G = 0.45
+        const val MIN_IMPULSE_FOR_ARM_G = 0.40
 
         const val MAX_ARMED_BUFFER = 34
         const val SPELL_CALM_MD_G = 0.35
-        const val SPELL_CALM_STEP_G = 0.55
+        const val SPELL_CALM_STEP_G = 0.45
         const val SPELL_ACTIVE_MD_G = 0.32
         const val SPELL_ACTIVE_STEP_G = 0.38
         const val SPELL_ACTIVE_TILT_DEG = 40.0
-        const val SPELL_MIN_ACTIVE_DURATION_MS = 120L
+        const val SPELL_MIN_ACTIVE_DURATION_MS = 160L
         const val SPELL_SETTLE_COMPLETE_MS = 280L
         const val SPELL_ABORT_CALM_MS = 580L
 
@@ -543,12 +553,11 @@ class ColmiGestureClassifier {
         }
 
         /**
-         * Classifies a captured 3D acceleration trace into [GestureType] using SO(3) rotation-invariant
-         * features calibrated on real 10 Hz COLMI Ring 2 captures:
-         * - [GestureType.ZIGZAG]: prolonged multi-impulse burst (`coreSpan >= 400ms`, `corePts >= 4`)
-         * - [GestureType.WAVE_OR_FLICK]: brief single-snap impulse (`coreSpan <= 360ms`, `corePts 1..4`)
-         * - [GestureType.CIRCLE]: smooth closed loop (`corePts == 0`, `spinC >= 0.76`, `sweep >= 220°`, `netTilt < 65°`)
-         * - [GestureType.PALM_FLIP]: calm ~180° reorientation (`corePts == 0`, `netTilt >= 105°`, `maxMD <= 0.80g`)
+         * Classifies a captured 3D acceleration trace into one of the three distinct,
+         * non-overlapping spells (Quick Flick is deliberately omitted):
+         * - [GestureType.ZIGZAG]: prolonged multi-stroke shake (`coreSpan >= 320ms`, `corePts >= 3`)
+         * - [GestureType.CIRCLE]: smooth closed loop (`corePts <= 1`, `spinC >= 0.74`, `sweep >= 200°`, `netTilt < 65°`)
+         * - [GestureType.PALM_FLIP]: calm ~180° turn + hold (`corePts == 0`, `netTilt >= 100°`, `maxMD <= 0.82g`)
          */
         @JvmStatic
         fun classifySpellPatternDetailed(
@@ -675,26 +684,17 @@ class ColmiGestureClassifier {
                 totalPathG,
             )
 
-            // 1. Multi-stroke shake (4+ crisp strokes spanning >= 400ms)
-            if (corePts >= 4 && coreSpanMs >= 400L && maxMagDev >= sensitivity.spellMinMagDevG) {
+            // 1. Multi-stroke Lightning Shake (3+ core impulses over >= 320ms; single brief flicks stay ignored)
+            if (corePts >= 3 && coreSpanMs >= 320L && maxMagDev >= sensitivity.spellMinMagDevG) {
                 return GestureType.ZIGZAG to dbg
             }
 
-            // 2. Crisp single Flick / Whip (1..4 core samples, <= 360ms span, true linear acceleration >= spellMinMagDevG)
-            if (corePts in 1..4 &&
-                coreSpanMs <= 360L &&
-                maxMagDev >= sensitivity.spellMinMagDevG &&
-                maxStep >= sensitivity.spellCoreStepG * 0.85
-            ) {
-                return GestureType.WAVE_OR_FLICK to dbg
-            }
-
-            // 3. Smooth 3D air circle (zero harsh snaps, high curl consistency, returns near start tilt)
-            if (corePts == 0 &&
+            // 2. Smooth 3D air circle (smooth loop returning near start tilt)
+            if (corePts <= 1 &&
                 n >= 7 &&
                 durationMs >= 750L &&
-                spinConsistency >= 0.76 &&
-                centroidSweepDeg >= 220.0 &&
+                spinConsistency >= 0.74 &&
+                centroidSweepDeg >= 200.0 &&
                 maxRadiusFromMean >= 0.42 &&
                 netTiltDeg < 65.0 &&
                 totalPathG >= 3.4
@@ -702,10 +702,10 @@ class ColmiGestureClassifier {
                 return GestureType.CIRCLE to dbg
             }
 
-            // 4. Smooth palm flip + calm pause (high net gravity flip, low linear spike, calm end)
+            // 3. Smooth palm flip + calm pause (~100-180 deg turn, low linear spike, calm settle)
             if (corePts == 0 &&
-                netTiltDeg >= 105.0 &&
-                maxMagDev <= 0.80 &&
+                netTiltDeg >= 100.0 &&
+                maxMagDev <= 0.82 &&
                 endCalmCount >= 1 &&
                 totalPathG >= 1.5
             ) {

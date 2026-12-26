@@ -205,9 +205,9 @@
         <item>hrv</item>
     </string-array>
     <string-array name="colmi_gesture_mode_entries">
-        <item>Smart Wave (0x02 wake + crisp verify — zero idle polling)</item>
-        <item>Low-Power Spells (Flick-Flick -> 1 buzz -> Circle / Shake / Flip / Flick)</item>
-        <item>Continuous 3D Accel (0xA1 0x03 — double-flick arm, higher BLE use)</item>
+        <item>Smart Wave (0x02 wake + brisk shake verify — zero idle polling)</item>
+        <item>Low-Power Spells (Brisk ~0.7s shake -> 1 buzz -> Circle / Shake / Flip)</item>
+        <item>Continuous 3D Accel (0xA1 0x03 — higher BLE use)</item>
     </string-array>
     <string-array name="colmi_gesture_mode_values" translatable="false">
         <item>wave_02</item>
@@ -215,9 +215,9 @@
         <item>accel_a1</item>
     </string-array>
     <string-array name="colmi_gesture_sensitivity_entries">
-        <item>Low (walk-proof snap >=2.45g, ignores arm swing)</item>
-        <item>Medium (firm snap >=2.05g, balanced)</item>
-        <item>High (light snap >=1.65g, desk use)</item>
+        <item>Low (walk-proof >=1.85g step, ignores arm swing)</item>
+        <item>Medium (firm >=1.65g step, balanced)</item>
+        <item>High (light >=1.45g step, desk use)</item>
     </string-array>
     <string-array name="colmi_gesture_sensitivity_values" translatable="false">
         <item>low</item>
