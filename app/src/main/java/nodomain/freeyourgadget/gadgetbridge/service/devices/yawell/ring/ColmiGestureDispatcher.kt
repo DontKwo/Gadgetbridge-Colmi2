@@ -41,10 +41,9 @@ object ColmiGestureDispatcher {
 
         when (output.event) {
             ColmiGestureClassifier.EventType.VERIFY_STARTED -> {
-                if (!dryRunTestMode) {
-                    return
-                }
-                actionSummary = "Verifying snap (${output.debugSummary})"
+                // Keep background hardware-wave verification completely silent so walking never
+                // looks like it armed a waiting state on screen.
+                return
             }
 
             ColmiGestureClassifier.EventType.ARMED -> {
@@ -55,14 +54,10 @@ object ColmiGestureDispatcher {
             }
 
             ColmiGestureClassifier.EventType.DISARMED_TIMEOUT -> {
-                if (!dryRunTestMode && output.debugSummary == "verify_timeout") {
+                if (output.debugSummary == "verify_timeout") {
                     return
                 }
-                actionSummary = if (output.debugSummary == "verify_timeout") {
-                    "Verify timed out (walking / soft motion ignored)"
-                } else {
-                    "Disarmed (window expired)"
-                }
+                actionSummary = "Disarmed (window expired)"
             }
 
             ColmiGestureClassifier.EventType.TRIGGERED -> {

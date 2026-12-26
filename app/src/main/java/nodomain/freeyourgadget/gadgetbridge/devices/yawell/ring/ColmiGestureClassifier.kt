@@ -23,10 +23,11 @@ class ColmiGestureClassifier {
         val spellCoreStepG: Double,
         val spellCoreMdG: Double,
         val spellMinMagDevG: Double,
+        val armMinImpulseG: Double,
     ) {
-        LOW("low", 1.32, 1.85, 1.32, 2.00, 1.15, 1.05),
-        MEDIUM("medium", 1.15, 1.65, 1.18, 1.80, 1.00, 0.90),
-        HIGH("high", 0.85, 1.45, 0.95, 1.55, 0.85, 0.75);
+        LOW("low", 1.32, 2.25, 1.65, 2.00, 1.15, 1.05, 0.70),
+        MEDIUM("medium", 1.15, 2.00, 1.45, 1.80, 1.00, 0.90, 0.60),
+        HIGH("high", 0.85, 1.80, 1.25, 1.55, 0.85, 0.75, 0.50);
 
         companion object {
             @JvmStatic
@@ -199,7 +200,7 @@ class ColmiGestureClassifier {
 
         val totalG = signal.totalG
         val dynamicG = signal.dynamicG
-        val isArmSnap = (stepG >= sensitivity.armStepG && signal.magDeviationG >= MIN_IMPULSE_FOR_ARM_G) ||
+        val isArmSnap = (stepG >= sensitivity.armStepG && signal.magDeviationG >= sensitivity.armMinImpulseG) ||
             signal.magDeviationG >= sensitivity.armMdG
         val isPeak = isArmSnap && (lastPeakMs == 0L || timestampMs - lastPeakMs >= PEAK_DEBOUNCE_MS)
 
@@ -500,7 +501,7 @@ class ColmiGestureClassifier {
 
     companion object {
         const val PEAK_DEBOUNCE_MS = 140L
-        const val MAX_STEP_GAP_MS = 450L
+        const val MAX_STEP_GAP_MS = 240L
         const val ARM_PAIR_MIN_GAP_MS = 150L
         const val ARM_PAIR_MAX_GAP_MS = 1800L
         const val ARM_SETTLE_MS = 350L
@@ -510,7 +511,7 @@ class ColmiGestureClassifier {
         const val DEFAULT_ARM_WINDOW_MS = 4500L
         const val DEFAULT_COOLDOWN_MS = 3000L
         const val MIN_IMPULSE_FOR_JERK_G = 0.45
-        const val MIN_IMPULSE_FOR_ARM_G = 0.40
+        const val MIN_IMPULSE_FOR_ARM_G = 0.70
 
         const val MAX_ARMED_BUFFER = 34
         const val SPELL_CALM_MD_G = 0.35

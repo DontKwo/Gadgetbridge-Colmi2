@@ -28,10 +28,10 @@ class ColmiGestureClassifierTest {
     @Test
     fun armWindowTimesOutSafely() {
         val classifier = ColmiGestureClassifier()
-        classifier.onSample(1000L, 2.6, 0.0, 0.0)
+        classifier.onSample(1000L, 2.8, 0.0, 0.0)
         assertEquals(
             ColmiGestureClassifier.EventType.ARMED,
-            classifier.onSample(1400L, 0.0, 2.6, 0.0, armWindowMs = 3000L).event,
+            classifier.onSample(1400L, 0.0, 2.8, 0.0, armWindowMs = 3000L).event,
         )
         val expired = classifier.onSample(4600L, 0.0, 0.0, 1.0, armWindowMs = 3000L)
         assertEquals(ColmiGestureClassifier.EventType.DISARMED_TIMEOUT, expired.event)
@@ -53,16 +53,45 @@ class ColmiGestureClassifierTest {
     fun sensitivityAdjustsSnapThresholdCleanly() {
         val cLow = ColmiGestureClassifier()
         val cHigh = ColmiGestureClassifier()
-        // Soft snap: step ~ 1.55g -> >= HIGH (1.45g), < LOW (1.85g)
+        // Firm snap: step ~ 1.90g with magDev ~ 1.00g -> >= HIGH (1.80g / 0.50g), < LOW (2.25g)
         cLow.onSample(1000L, 0.0, 0.0, 1.0, sensitivity = ColmiGestureClassifier.Sensitivity.LOW)
-        cLow.onSample(1100L, 1.55, 0.0, 1.0, sensitivity = ColmiGestureClassifier.Sensitivity.LOW)
-        val outLow = cLow.onSample(1450L, 0.0, 0.0, 2.05, sensitivity = ColmiGestureClassifier.Sensitivity.LOW)
+        cLow.onSample(1100L, 1.90, 0.0, 0.62, sensitivity = ColmiGestureClassifier.Sensitivity.LOW)
+        val outLow = cLow.onSample(1450L, 0.0, 0.0, 2.30, sensitivity = ColmiGestureClassifier.Sensitivity.LOW)
         assertEquals(ColmiGestureClassifier.State.IDLE, outLow.state)
 
         cHigh.onSample(1000L, 0.0, 0.0, 1.0, sensitivity = ColmiGestureClassifier.Sensitivity.HIGH)
-        cHigh.onSample(1100L, 1.55, 0.0, 1.0, sensitivity = ColmiGestureClassifier.Sensitivity.HIGH)
-        val outHigh = cHigh.onSample(1450L, 0.0, 0.0, 2.05, sensitivity = ColmiGestureClassifier.Sensitivity.HIGH)
+        cHigh.onSample(1100L, 1.90, 0.0, 0.62, sensitivity = ColmiGestureClassifier.Sensitivity.HIGH)
+        val outHigh = cHigh.onSample(1450L, 0.0, 0.0, 2.30, sensitivity = ColmiGestureClassifier.Sensitivity.HIGH)
         assertEquals(ColmiGestureClassifier.State.ARMED, outHigh.state)
+    }
+
+    @Test
+    fun walkingSwingWith320msGapDoesNotArmOnAnySensitivity() {
+        // Real recorded walk samples including 323ms gap swing (step=1.82g, magDev=0.19g) and 1.86g stride peak
+        val c = ColmiGestureClassifier()
+        c.onWavePulse(1000L, armForSpellWindow = true, verifyWithAccel = true)
+        val walkSwing = listOf(
+            listOf(1091L, 0.42, -0.58, -0.15),
+            listOf(1414L, 0.49, 1.08, 0.16),   // +323ms gap
+            listOf(1514L, -0.49, 1.75, 0.38),  // mag=1.86 (md=0.86)
+            listOf(1842L, -0.12, -0.43, 0.33), // +328ms gap
+        )
+        for (sens in ColmiGestureClassifier.Sensitivity.entries) {
+            c.reset()
+            c.onWavePulse(1000L, armForSpellWindow = true, verifyWithAccel = true)
+            for (row in walkSwing) {
+                val out = c.onSample(
+                    row[0] as Long,
+                    row[1] as Double,
+                    row[2] as Double,
+                    row[3] as Double,
+                    sensitivity = sens,
+                    spellClassificationEnabled = true,
+                )
+                assertEquals(false, out.event == ColmiGestureClassifier.EventType.ARMED)
+                assertEquals(false, out.event == ColmiGestureClassifier.EventType.TRIGGERED)
+            }
+        }
     }
 
     @Test
@@ -78,7 +107,7 @@ class ColmiGestureClassifierTest {
         )
 
         // First polled sample after wake (at +180ms) with strong snap triggers Smart Wave immediately
-        val confirmed = classifier.onSample(1180L, 2.5, 0.5, 0.1, sensitivity = ColmiGestureClassifier.Sensitivity.LOW)
+        val confirmed = classifier.onSample(1180L, 2.8, 0.5, 0.1, sensitivity = ColmiGestureClassifier.Sensitivity.LOW)
         assertEquals(ColmiGestureClassifier.EventType.TRIGGERED, confirmed.event)
         assertEquals(ColmiGestureClassifier.GestureType.WAVE_OR_FLICK, confirmed.gesture)
         assertEquals(ColmiGestureClassifier.State.COOLDOWN, confirmed.state)

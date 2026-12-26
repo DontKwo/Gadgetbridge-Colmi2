@@ -149,9 +149,10 @@ class ColmiGestureActivity : AbstractGBActivity() {
                     }
 
                     stateText.text = when {
-                        ev == "VERIFY_STARTED" -> "State: CHECKING... (shake/flick firmly to confirm)"
+                        ev == "VERIFY_STARTED" -> listeningStateText()
                         ev == "ARMED" -> "State: ARMED! Pause briefly, then do Circle / Shake / Flip"
                         spell.isNotEmpty() && spell != "None" -> "State: $st ($ev · $spell)"
+                        st == "IDLE" && testModeRunning -> listeningStateText()
                         else -> "State: $st ($ev)"
                     }
                     appendLog("${dateFormat.format(Date(ts))}  [$ev] dyn=${String.format(Locale.US, "%.2f", dyn)}g -> $summary")
@@ -582,17 +583,17 @@ class ColmiGestureActivity : AbstractGBActivity() {
         }
         GBApplication.deviceService(device).onTestNewFunction(bundle)
         updateToggleUi()
-        stateText.text = if (enable) {
-            when (activeTestMode) {
-                ColmiGesturePrefs.MODE_HYBRID_WAVE_ACCEL ->
-                    "State: LISTENING (Brisk ~0.7s shake to Arm -> Circle, Shake, or Flip)"
-                ColmiGesturePrefs.MODE_ACCEL_A1 ->
-                    "State: LISTENING (0xA1:03 poll: 2 crisp flicks to Arm -> cast a Spell)"
-                else ->
-                    "State: LISTENING (Smart Wave: brisk shake / Flick-Flick triggers action)"
-            }
-        } else {
-            "State: IDLE (stopped)"
+        stateText.text = if (enable) listeningStateText() else "State: IDLE (stopped)"
+    }
+
+    private fun listeningStateText(): String {
+        return when (activeTestMode) {
+            ColmiGesturePrefs.MODE_HYBRID_WAVE_ACCEL ->
+                "State: LISTENING (Brisk ~0.7s shake to Arm -> Circle, Shake, or Flip)"
+            ColmiGesturePrefs.MODE_ACCEL_A1 ->
+                "State: LISTENING (0xA1:03 poll: 2 crisp flicks to Arm -> cast a Spell)"
+            else ->
+                "State: LISTENING (Smart Wave: brisk shake / Flick-Flick triggers action)"
         }
     }
 

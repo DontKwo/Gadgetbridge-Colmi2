@@ -215,9 +215,9 @@
         <item>accel_a1</item>
     </string-array>
     <string-array name="colmi_gesture_sensitivity_entries">
-        <item>Low (walk-proof >=1.85g step, ignores arm swing)</item>
-        <item>Medium (firm >=1.65g step, balanced)</item>
-        <item>High (light >=1.45g step, desk use)</item>
+        <item>Low (walk-proof >=2.25g step, ignores arm swing)</item>
+        <item>Medium (firm >=2.00g step, balanced)</item>
+        <item>High (light >=1.80g step, desk use)</item>
     </string-array>
     <string-array name="colmi_gesture_sensitivity_values" translatable="false">
         <item>low</item>
