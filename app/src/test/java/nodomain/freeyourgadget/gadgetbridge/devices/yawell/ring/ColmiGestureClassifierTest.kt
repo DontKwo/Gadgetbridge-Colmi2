@@ -266,4 +266,39 @@ class ColmiGestureClassifierTest {
         assertEquals(ColmiGestureClassifier.EventType.DISARMED_TIMEOUT, timeout.event)
         assertEquals(ColmiGestureClassifier.State.IDLE, timeout.state)
     }
+
+    @Test
+    fun mildRestingSwayDuringArmedWindowDoesNotFalseTrigger() {
+        val classifier = ColmiGestureClassifier()
+        classifier.onWavePulse(1000L, armWindowMs = 4000L, cooldownMs = 3000L, armForSpellWindow = true)
+        var t = 1300L
+        // 20 low-amplitude (~0.18g) fidget/rest samples over ~3.8s -> must disarm rather than trigger flick
+        repeat(20) { i ->
+            val dx = if (i % 2 == 0) 0.12 else -0.10
+            val out = classifier.onSample(
+                t,
+                dx,
+                0.08,
+                1.0,
+                sensitivity = ColmiGestureClassifier.Sensitivity.LOW,
+                armWindowMs = 4000L,
+                cooldownMs = 3000L,
+                spellClassificationEnabled = true,
+            )
+            assertEquals(ColmiGestureClassifier.EventType.NONE, out.event)
+            t += 190L
+        }
+        val timeout = classifier.onSample(
+            5200L,
+            0.0,
+            0.0,
+            1.0,
+            sensitivity = ColmiGestureClassifier.Sensitivity.LOW,
+            armWindowMs = 4000L,
+            cooldownMs = 3000L,
+            spellClassificationEnabled = true,
+        )
+        assertEquals(ColmiGestureClassifier.EventType.DISARMED_TIMEOUT, timeout.event)
+        assertEquals(ColmiGestureClassifier.State.IDLE, timeout.state)
+    }
 }

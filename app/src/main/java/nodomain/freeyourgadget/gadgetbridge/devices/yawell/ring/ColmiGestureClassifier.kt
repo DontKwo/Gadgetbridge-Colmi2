@@ -465,10 +465,15 @@ class ColmiGestureClassifier {
             var covYZ = 0.0
             var covZZ = 0.0
 
+            var maxRadiusFromMean = 0.0
             for (i in 0 until n) {
                 val cx = samples[i].gx - meanX
                 val cy = samples[i].gy - meanY
                 val cz = samples[i].gz - meanZ
+                val radius = norm3(cx, cy, cz)
+                if (radius > maxRadiusFromMean) {
+                    maxRadiusFromMean = radius
+                }
                 covXX += cx * cx
                 covXY += cx * cy
                 covXZ += cx * cz
@@ -555,7 +560,8 @@ class ColmiGestureClassifier {
                 centroidSweepDeg >= 210.0 &&
                 spinConsistency >= 0.55 &&
                 planarity >= 0.36 &&
-                totalPathG >= 1.25
+                maxRadiusFromMean >= 0.40 &&
+                totalPathG >= 1.45
             ) {
                 return GestureType.CIRCLE
             }
@@ -571,7 +577,7 @@ class ColmiGestureClassifier {
                 return GestureType.PALM_FLIP
             }
 
-            if (maxDyn >= activeFloor || totalPathG >= 0.55) {
+            if (maxDyn >= activeFloor) {
                 return GestureType.WAVE_OR_FLICK
             }
 
