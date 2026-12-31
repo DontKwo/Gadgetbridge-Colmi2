@@ -1,0 +1,84 @@
+name: Build Colmi2 APK
+
+on:
+  push:
+    branches: [ master, main, colmi2* ]
+  pull_request:
+    branches: [ master, main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: colmi2-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Ensure Android platform-tools
+        run: |
+          if [ ! -d "${ANDROID_HOME}/platform-tools" ]; then
+            yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" platform-tools >/dev/null
+          fi
+
+      - name: Restore consistent debug keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            mkdir -p "$HOME/.android"
+            printf '%s' "$KEYSTORE_B64" | base64 --decode > "$HOME/.android/debug.keystore"
+          fi
+
+      - name: Run Colmi2 unit tests and build APK
+        run: ./gradlew :app:testColmi2DebugUnitTest --tests "*Yawell*" --tests "*Colmi*" --tests "*BluetoothNameTest*" :app:assembleColmi2Debug --stacktrace
+
+      - name: Prepare APK asset
+        run: |
+          mkdir -p dist
+          cp app/build/outputs/apk/colmi2/debug/*.apk dist/gadgetbridge-colmi2-debug.apk
+
+      - name: Upload Colmi2 APK artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: gadgetbridge-colmi2-debug-apk
+          path: dist/gadgetbridge-colmi2-debug.apk
+          if-no-files-found: error
+
+      - name: Publish rolling Colmi2 Release APK
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="colmi2-latest"
+          COMMIT_SHORT="$(git rev-parse --short HEAD)"
+          COMMIT_MSG="$(git log -1 --pretty=%s)"
+          NOTES="Automated Colmi2 debug build from \`${GITHUB_REF_NAME}\` (\`${COMMIT_SHORT}\`): ${COMMIT_MSG}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -f "$TAG" "$GITHUB_SHA"
+          git push -f origin "refs/tags/$TAG"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --notes "$NOTES" --latest
+            gh release upload "$TAG" dist/gadgetbridge-colmi2-debug.apk --clobber
+          else
+            gh release create "$TAG" dist/gadgetbridge-colmi2-debug.apk \
+              --title "Colmi2 Latest Debug APK" \
+              --notes "$NOTES" \
+              --latest
+          fi

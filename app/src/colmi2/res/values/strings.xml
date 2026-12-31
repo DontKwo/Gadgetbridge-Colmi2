@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string translatable="false" name="pebble_content_provider">nodomain.freeyourgadget.gadgetbridge.colmi2.pebble.provider</string>
+    <string translatable="false" name="app_name">Gadgetbridge Colmi2</string>
+    <string translatable="false" name="title_activity_controlcenter">Gadgetbridge Colmi2</string>
+    <string translatable="false" name="about_activity_title">About Gadgetbridge Colmi2</string>
+    <string translatable="false" name="about_description">@string/about_description_generic</string>
+    <string translatable="false" name="gadgetbridge_running">Gadgetbridge Colmi2 is running</string>
+</resources>

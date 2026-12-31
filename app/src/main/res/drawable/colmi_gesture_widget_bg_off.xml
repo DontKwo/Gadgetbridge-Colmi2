@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="@color/colmi_widget_off_bg" />
+    <corners android:radius="@dimen/colmi_widget_radius" />
+    <stroke
+        android:width="@dimen/colmi_widget_stroke_off"
+        android:color="@color/colmi_widget_off_stroke" />
+</shape>

@@ -1,0 +1,146 @@
+/*  Copyright (C) 2026 José Rebelo, Thomas Kuehne
+
+    This file is part of Gadgetbridge.
+
+    Gadgetbridge is free software: you can redistribute it and/or modify
+    it under the terms of the GNU Affero General Public License as published
+    by the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    Gadgetbridge is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU Affero General Public License for more details.
+
+    You should have received a copy of the GNU Affero General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>. */
+package nodomain.freeyourgadget.gadgetbridge.util
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.DocumentsContract
+import androidx.core.net.toUri
+import nodomain.freeyourgadget.gadgetbridge.R
+import org.slf4j.LoggerFactory
+import java.io.IOException
+
+object UriUtils {
+    private val LOG = LoggerFactory.getLogger(UriUtils::class.java)
+
+    /**
+     * Updates persistable URI permissions when a new URI is selected:
+     * - Takes persistable read/write permissions for [newUri] matching [intentFlags] (or read+write if unspecified).
+     * - Releases permissions for [oldUriString] if it differs from [newUri], only if taking permissions on [newUri] succeeded.
+     *
+     * @return true if taking persistable permission succeeded, false otherwise.
+     */
+    fun updatePersistableUriPermission(
+        context: Context,
+        oldUriString: String?,
+        newUri: Uri,
+        intentFlags: Int? = null,
+    ): Boolean {
+        val contentResolver = context.contentResolver
+
+        val readWriteMask = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+        val flagsToTake = intentFlags?.takeIf { it != 0 }?.and(readWriteMask) ?: readWriteMask
+
+        val taken = try {
+            contentResolver.takePersistableUriPermission(newUri, flagsToTake)
+            true
+        } catch (e: SecurityException) {
+            LOG.warn("Failed to take persistable URI permission for {}", newUri, e)
+            false
+        }
+
+        if (taken && !oldUriString.isNullOrEmpty() && oldUriString != newUri.toString()) {
+            val oldUri = oldUriString.toUri()
+            contentResolver.persistedUriPermissions
+                .firstOrNull { it.uri == oldUri }
+                ?.let { perm ->
+                    val releaseFlags = (if (perm.isReadPermission) Intent.FLAG_GRANT_READ_URI_PERMISSION else 0) or
+                            (if (perm.isWritePermission) Intent.FLAG_GRANT_WRITE_URI_PERMISSION else 0)
+                    if (releaseFlags != 0) {
+                        try {
+                            contentResolver.releasePersistableUriPermission(oldUri, releaseFlags)
+                        } catch (e: SecurityException) {
+                            LOG.warn("Failed to release persistable URI permission for {}", oldUri, e)
+                        }
+                    }
+                }
+        }
+
+        return taken
+    }
+
+    fun fileNameOf(context: Context, uri: Uri): String = try {
+        UriHelper.get(uri, context).fileName
+    } catch (e: IOException) {
+        LOG.warn("Failed to get the name of {}", uri, e)
+        uri.toString()
+    }
+
+    /**
+     * Either returns the file path of the selected document, or the display name, or an error string
+     */
+    fun resolveLocationSummary(context: Context, uriString: String): String {
+        if (uriString == "") {
+            return ""
+        }
+        val uri = uriString.toUri()
+
+        // Handle tree URIs (from ACTION_OPEN_DOCUMENT_TREE)
+        if (DocumentsContract.isTreeUri(uri)) {
+            try {
+                val treeDocId = DocumentsContract.getTreeDocumentId(uri)
+                if ("com.android.externalstorage.documents" == uri.authority) {
+                    val split = treeDocId.split(":", limit = 2)
+                    if (split.size >= 2) {
+                        return if (split[0] == "primary") {
+                            "${android.os.Environment.getExternalStorageDirectory()}/${split[1]}"
+                        } else {
+                            "/storage/${split[0]}/${split[1]}"
+                        }
+                    }
+                }
+
+                // For other providers, query the document URI built from the tree
+                val docUri = DocumentsContract.buildDocumentUriUsingTree(uri, treeDocId)
+                context.contentResolver.query(
+                    docUri,
+                    arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME),
+                    null, null, null
+                )?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        return cursor.getString(cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DISPLAY_NAME))
+                    }
+                }
+                return treeDocId
+            } catch (e: Exception) {
+                LOG.warn("getAutoExportLocationSummary tree", e)
+            }
+            return context.getString(R.string.auto_export_invalid_location, uriString)
+        }
+
+        try {
+            return AndroidUtils.getFilePath(context.applicationContext, uri)
+        } catch (e: IllegalArgumentException) {
+            LOG.warn("getAutoExportLocationSummary 1", e)
+            try {
+                context.contentResolver.query(
+                    uri,
+                    arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME),
+                    null, null, null, null
+                )?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        return cursor.getString(cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DISPLAY_NAME))
+                    }
+                }
+            } catch (e2: Exception) {
+                LOG.warn("getAutoExportLocationSummary 2", e2)
+            }
+        }
+        return context.getString(R.string.auto_export_invalid_location, uriString)
+    }
+}

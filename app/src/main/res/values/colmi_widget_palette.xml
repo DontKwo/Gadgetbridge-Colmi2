@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="colmi_widget_off_bg">#FF1E242B</color>
+    <color name="colmi_widget_off_stroke">#FF3A4452</color>
+    <color name="colmi_widget_on_bg">#FF0E5A4A</color>
+    <color name="colmi_widget_on_stroke">#FF2DD4BF</color>
+    <color name="colmi_widget_text_primary">#FFFFFFFF</color>
+    <color name="colmi_widget_text_secondary">#FFD1D5DB</color>
+    <color name="colmi_widget_icon_secondary">#FFE5E7EB</color>
+
+    <dimen name="colmi_widget_zero">0dp</dimen>
+    <dimen name="colmi_widget_radius">18dp</dimen>
+    <dimen name="colmi_widget_stroke_off">1dp</dimen>
+    <dimen name="colmi_widget_stroke_on">1.5dp</dimen>
+    <dimen name="colmi_widget_min_height">48dp</dimen>
+    <dimen name="colmi_widget_min_width">140dp</dimen>
+    <dimen name="colmi_widget_min_resize_width">110dp</dimen>
+    <dimen name="colmi_widget_pad_start">12dp</dimen>
+    <dimen name="colmi_widget_pad_end">8dp</dimen>
+    <dimen name="colmi_widget_pad_v">8dp</dimen>
+    <dimen name="colmi_widget_icon_size">28dp</dimen>
+    <dimen name="colmi_widget_text_gap">10dp</dimen>
+    <dimen name="colmi_widget_badge_gap">6dp</dimen>
+    <dimen name="colmi_widget_badge_pad_h">8dp</dimen>
+    <dimen name="colmi_widget_badge_pad_v">4dp</dimen>
+    <dimen name="colmi_widget_action_size">44dp</dimen>
+    <dimen name="colmi_widget_action_gap">2dp</dimen>
+    <dimen name="colmi_widget_action_pad">11dp</dimen>
+    <dimen name="colmi_widget_title_size">14sp</dimen>
+    <dimen name="colmi_widget_subtitle_size">11.5sp</dimen>
+    <dimen name="colmi_widget_badge_size">12sp</dimen>
+</resources>

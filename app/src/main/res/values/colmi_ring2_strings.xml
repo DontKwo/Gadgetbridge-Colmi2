@@ -1,0 +1,256 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="colmi_pref_auto_sync_title">Sync all data on connect</string>
+    <string name="colmi_pref_auto_sync_summary">Automatically fetch activity, heart rate, SpO2, stress, sleep, HRV, and temperature whenever the ring connects</string>
+    <string name="colmi_pref_interval_sync_enabled_title">Interval mode (connect, sync, disconnect)</string>
+    <string name="colmi_pref_interval_sync_enabled_summary">Periodically connect via Android WorkManager, sync data, and disconnect to save battery. Respects Android Doze and 15-minute minimum periodic interval.</string>
+    <string name="colmi_pref_interval_sync_minutes_title">Interval sync frequency</string>
+    <string name="colmi_pref_interval_sync_retry_title">Retry attempts on failed interval sync</string>
+    <string name="colmi_pref_last_sync_title">Last successful sync</string>
+    <string name="colmi_pref_manual_sync_now_title">Sync now</string>
+    <string name="colmi_pref_manual_sync_now_summary">Manually fetch all ring data right now</string>
+    <string name="colmi_pref_capabilities_title">Detected ring capabilities</string>
+
+    <string name="colmi_measure_now_title">Measure now</string>
+    <string name="colmi_measure_now_summary">Trigger on-demand HR, SpO2, Stress, HRV, or Measure All</string>
+    <string name="colmi_measure_all_button">Measure all (HR, SpO2, Stress, HRV)</string>
+    <string name="colmi_sync_temp_button">Fetch Skin Temperature Log (0x25)</string>
+    <string name="colmi_measure_timeout">Timed out waiting for %1$s measurement</string>
+    <string name="colmi_health_cat_ring">On-ring automatic logging (stored in ring memory)</string>
+    <string name="colmi_health_cat_phone">Extra phone-triggered checks (only while connected)</string>
+    <string name="colmi_health_cat_ondemand">On-demand &amp; live readings</string>
+    <string name="colmi_query_schedule_info_title">When to use extra phone checks</string>
+    <string name="colmi_query_schedule_info_summary">Use the toggles above for battery-friendly background logging saved on the ring (Heart Rate every 5-60 min, SpO2/HRV hourly, Temp ~30 min). Set intervals below only if you want your phone to actively request extra 0x69 measurements (or 0x25 temp downloads) while Bluetooth stays connected.</string>
+    <string name="colmi_query_hr_title">Extra phone HR check interval</string>
+    <string name="colmi_query_spo2_title">Extra phone SpO2 check interval</string>
+    <string name="colmi_query_stress_title">Extra phone Stress check interval</string>
+    <string name="colmi_query_hrv_title">Extra phone HRV check interval</string>
+    <string name="colmi_query_temp_title">Extra temperature log sync interval</string>
+    <string name="colmi_alerts_screen_title">Health alerts</string>
+    <string name="colmi_alerts_screen_summary">Post-sync high/low HR, low SpO2, skin temperature &amp; silent hours</string>
+    <string name="colmi_chart_line_style_title">Chart points &amp; trend interpolation</string>
+    <string name="colmi_chart_style_default">Chart default</string>
+    <string name="colmi_chart_style_dots">Single dots only (unconnected)</string>
+    <string name="colmi_chart_style_linear">Connected dots (linear segments)</string>
+    <string name="colmi_chart_style_polynomial">Connected dots (polynomial curve)</string>
+    <string name="colmi_chart_auto_zoom_y_title">Auto-zoom Y-axis to visible data</string>
+    <string name="colmi_chart_auto_zoom_y_summary">Tightly fit the vertical scale to the min and max of currently shown readings without clipping</string>
+    <string name="colmi_chart_display_menu">Chart display &amp; zoom</string>
+    <string name="colmi_chart_auto_zoom_turn_on">Turn Auto-Zoom ON</string>
+    <string name="colmi_chart_auto_zoom_turn_off">Turn Auto-Zoom OFF</string>
+    <string name="colmi_chart_overlay_menu">Overlay metrics &amp; correlation</string>
+    <string name="colmi_chart_overlay_active">Overlays (%1$d active)</string>
+    <string name="colmi_chart_overlay_title">Overlay metrics (up to 2) &amp; line styles</string>
+    <string name="colmi_chart_overlay_remember_title">Remember overlays per chart</string>
+    <string name="colmi_chart_overlay_remember_summary">Keep your chosen overlays saved per chart tab; turn off to always reset to Off when leaving Charts</string>
+    <string name="colmi_chart_overlay_default_title">Default overlay when remember is off</string>
+    <string name="colmi_pref_show_connection_notification_title">Show persistent connection status notification</string>
+    <string name="colmi_pref_show_connection_notification_summary">Keep an ongoing notification with ring connection and battery status (defaults off)</string>
+    <string name="colmi_pref_lowest_power_title">Apply lowest-power ring defaults</string>
+    <string name="colmi_pref_lowest_power_summary">Turn off background HR/SpO2/Stress/HRV/Temp, extra phone checks, gestures, alerts &amp; status notification</string>
+    <string name="colmi_pref_lowest_power_applied">Lowest-power settings applied</string>
+    <string name="colmi_connection_cat_advanced">Advanced &amp; power presets</string>
+    <string name="colmi_about_use_imperial_title">Use Imperial units (ft/in, lbs, mi)</string>
+    <string name="colmi_about_use_imperial_summary">Show and edit personal profile measurements in feet/inches, pounds, and miles</string>
+    <string name="colmi_about_height_title">Height</string>
+    <string name="colmi_about_weight_title">Weight</string>
+    <string name="colmi_about_goal_weight_title">Target weight</string>
+    <string name="colmi_about_distance_goal_title">Distance goal</string>
+    <string name="colmi_about_step_length_title">Step length</string>
+    <string name="colmi_about_step_length_auto">Use Auto Default</string>
+    <string name="colmi_analysis_title">Health Analysis &amp; Insights</string>
+    <string name="colmi_analysis_summary">Day, week, month, and all-data wellness summary, anomalies, correlations &amp; tips</string>
+    <string name="colmi_health_ranges_menu">Healthy human ranges</string>
+    <string name="colmi_about_you_ranges_category">Your personalized healthy chart ranges</string>
+    <string name="colmi_gestures_screen_title">Gestures &amp; Spells</string>
+    <string name="colmi_gestures_screen_summary">Low-power wave interrupt or 3D hand spells (Circle, Lightning, Palm Flip)</string>
+    <string name="colmi_gestures_info_title">Wave vs. Accel (low power)</string>
+    <string name="colmi_gestures_info_summary">- Built-in Wave (lowest power): Ring chip detects waves with zero BLE polling and no LEDs (Wave -> Wave).\n- Low-Power Spells: Sits idle on Wave; 1 wave arms a 4s 0xA1:03 window for Circle, Lightning, Palm Flip, or Flick, then stops.\n- Continuous Accel: Polls ~4-10 Hz continuously (no LEDs, higher BLE use).\nAll modes pause if Interval mode disconnects.</string>
+    <string name="colmi_gestures_enabled_title">Enable ring gestures</string>
+    <string name="colmi_gestures_enabled_summary">Listen while connected (Wave &amp; Spells sit idle at low power until you wave)</string>
+    <string name="colmi_gesture_mode_title">Gesture detection mode</string>
+    <string name="colmi_gesture_sensitivity_title">Sensitivity (Low ignores walking)</string>
+    <string name="colmi_gesture_action_title">Wave / Quick Flick action</string>
+    <string name="colmi_gesture_action_circle_title">Circle ("Orbit" spell)</string>
+    <string name="colmi_gesture_action_zigzag_title">Lightning Shake ("Zig-Zag" spell)</string>
+    <string name="colmi_gesture_action_flip_title">Palm Flip ("Twist" spell)</string>
+    <string name="colmi_gesture_intent_action_title">Custom Intent action (Tasker / Home Assistant)</string>
+    <string name="colmi_gesture_intent_action_summary">Broadcast action string sent when mapped action is Custom broadcast</string>
+    <string name="colmi_gesture_test_mode_title">Spells Studio &amp; Test Mode</string>
+    <string name="colmi_gesture_test_mode_summary">Dry-run test Wave / Spells live and set Circle, Lightning &amp; Palm Flip actions</string>
+    <string name="colmi_gesture_widget_label">Ring Gestures Toggle</string>
+    <string name="colmi_gesture_widget_title">Ring Gestures</string>
+    <string name="colmi_gesture_widget_description">Toggle COLMI Ring 2 gesture polling mode ON or OFF</string>
+    <string name="colmi_gesture_widget_on">ON</string>
+    <string name="colmi_gesture_widget_off">OFF</string>
+    <string name="colmi_gesture_widget_status_polling">Polling ON (0xA1)</string>
+    <string name="colmi_gesture_widget_status_wave">Wave ON (0x02)</string>
+    <string name="colmi_gesture_widget_status_connecting">Connecting ring...</string>
+    <string name="colmi_gesture_widget_status_off">OFF (Tap to enable)</string>
+    <string name="colmi_gesture_widget_no_ring">Pair a COLMI ring first</string>
+    <string name="colmi_gesture_widget_toast_on">Gestures ON (polling mode)</string>
+    <string name="colmi_gesture_widget_toast_off">Gestures OFF</string>
+    <string name="colmi_gesture_widget_toast_connecting">Gestures ON (connecting ring...)</string>
+    <string name="colmi_chart_rate_toggle_on">Switch to Rate (change/hr)</string>
+    <string name="colmi_chart_rate_toggle_off">Switch to Actual Values</string>
+
+    <string name="colmi_packet_inspector_title">BLE packet inspector</string>
+    <string name="colmi_packet_inspector_summary">Live log of TX/RX/READ packets, decoded fields, and unknown frames</string>
+    <string name="colmi_packet_filter_hint">Filter hex, opcode, or decoded fields</string>
+    <string name="colmi_raw_sensor_title">Live raw sensors (0xA1)</string>
+    <string name="colmi_raw_sensor_summary">Stream 12-bit accelerometer counts and g magnitude with pause &amp; CSV export</string>
+    <string name="colmi_raw_battery_warning">Battery warning: continuous 0xA1 0x03 accelerometer polling keeps BLE active while the screen is open (no optical PPG LEDs). Stop polling when done.</string>
+
+    <string name="colmi_alert_disclaimer_title">Post-sync health alerts (non-medical)</string>
+    <string name="colmi_alert_disclaimer_summary">Notifications are checked only after a sync finishes (including interval mode) and filter out obvious sensor dropouts. This is not continuous monitoring or medical advice.</string>
+    <string name="colmi_alert_enabled_title">Enable health alert notifications</string>
+    <string name="colmi_alert_hr_high_title">High heart rate alert</string>
+    <string name="colmi_alert_hr_low_title">Low heart rate alert</string>
+    <string name="colmi_alert_spo2_low_title">Low SpO2 alert</string>
+    <string name="colmi_alert_temp_high_title">High skin temperature alert</string>
+    <string name="colmi_alert_temp_low_title">Low skin temperature alert</string>
+    <string name="colmi_alert_baseline_enabled_title">Use personal baseline deviation</string>
+    <string name="colmi_alert_baseline_enabled_summary">Also alert when readings diverge from your recent average (requires at least 10 valid samples)</string>
+    <string name="colmi_alert_baseline_days_title">Personal baseline window</string>
+    <string name="colmi_alert_hr_delta_title">Heart rate baseline delta</string>
+    <string name="colmi_alert_spo2_delta_title">SpO2 drop from baseline</string>
+    <string name="colmi_alert_temp_delta_title">Temperature baseline deviation</string>
+    <string name="colmi_alert_cooldown_title">Alert cooldown period</string>
+    <string name="colmi_alert_quiet_hours_title">Silent hours</string>
+    <string name="colmi_alert_quiet_hours_summary">Suppress alert notifications during sleeping hours</string>
+    <string name="colmi_alert_quiet_start_title">Silent hours start</string>
+    <string name="colmi_alert_quiet_end_title">Silent hours end</string>
+    <string name="colmi_bpm_format" translatable="false">%.0f bpm</string>
+    <string name="colmi_bpm_delta_format" translatable="false">+/- %.0f bpm</string>
+    <string name="colmi_pct_format" translatable="false">%.0f %%</string>
+    <string name="colmi_pct_delta_format" translatable="false">-%.0f %%</string>
+    <string name="colmi_temp_c_format" translatable="false">%.1f °C</string>
+    <string name="colmi_temp_delta_format" translatable="false">+/- %.1f °C</string>
+
+    <string-array name="colmi_alert_baseline_day_entries">
+        <item>7 days</item>
+        <item>14 days</item>
+    </string-array>
+    <string-array name="colmi_alert_baseline_day_values" translatable="false">
+        <item>7</item>
+        <item>14</item>
+    </string-array>
+
+    <string-array name="colmi_alert_cooldown_entries">
+        <item>15 minutes</item>
+        <item>30 minutes</item>
+        <item>1 hour</item>
+        <item>3 hours</item>
+        <item>6 hours</item>
+    </string-array>
+    <string-array name="colmi_alert_cooldown_values" translatable="false">
+        <item>15</item>
+        <item>30</item>
+        <item>60</item>
+        <item>180</item>
+        <item>360</item>
+    </string-array>
+
+    <string-array name="colmi_interval_sync_entries">
+        <item>Every 15 minutes (Android min)</item>
+        <item>Every 30 minutes</item>
+        <item>Every 1 hour</item>
+        <item>Every 2 hours</item>
+        <item>Every 4 hours</item>
+        <item>Every 6 hours</item>
+        <item>Every 12 hours</item>
+        <item>Every 24 hours</item>
+    </string-array>
+    <string-array name="colmi_interval_sync_values" translatable="false">
+        <item>15</item>
+        <item>30</item>
+        <item>60</item>
+        <item>120</item>
+        <item>240</item>
+        <item>360</item>
+        <item>720</item>
+        <item>1440</item>
+    </string-array>
+    <string-array name="colmi_sensor_query_entries">
+        <item>Off</item>
+        <item>Every 15 minutes</item>
+        <item>Every 30 minutes</item>
+        <item>Every 1 hour</item>
+        <item>Every 2 hours</item>
+        <item>Every 4 hours</item>
+        <item>Every 6 hours</item>
+    </string-array>
+    <string-array name="colmi_sensor_query_values" translatable="false">
+        <item>0</item>
+        <item>15</item>
+        <item>30</item>
+        <item>60</item>
+        <item>120</item>
+        <item>240</item>
+        <item>360</item>
+    </string-array>
+    <string-array name="colmi_chart_line_style_entries">
+        <item>@string/colmi_chart_style_default</item>
+        <item>@string/colmi_chart_style_dots</item>
+        <item>@string/colmi_chart_style_linear</item>
+        <item>@string/colmi_chart_style_polynomial</item>
+    </string-array>
+    <string-array name="colmi_chart_line_style_values" translatable="false">
+        <item>default</item>
+        <item>dots</item>
+        <item>linear</item>
+        <item>polynomial</item>
+    </string-array>
+    <string-array name="colmi_chart_overlay_default_entries">
+        <item>Off (none)</item>
+        <item>Steps (per interval)</item>
+        <item>Heart Rate (bpm)</item>
+        <item>Blood Oxygen (%)</item>
+        <item>Skin Temperature</item>
+        <item>Stress Index</item>
+        <item>HRV (ms)</item>
+    </string-array>
+    <string-array name="colmi_chart_overlay_default_values" translatable="false">
+        <item>none</item>
+        <item>steps</item>
+        <item>heart_rate</item>
+        <item>spo2</item>
+        <item>temperature</item>
+        <item>stress</item>
+        <item>hrv</item>
+    </string-array>
+    <string-array name="colmi_gesture_mode_entries">
+        <item>Smart Wave (0x02 wake + brisk shake verify, zero idle polling)</item>
+        <item>Low-Power Spells (Brisk ~0.7s shake -> 1 buzz -> Circle / Shake / Flip)</item>
+        <item>Continuous 3D Accel (0xA1 0x03, higher BLE use)</item>
+    </string-array>
+    <string-array name="colmi_gesture_mode_values" translatable="false">
+        <item>wave_02</item>
+        <item>hybrid_wave_accel</item>
+        <item>accel_a1</item>
+    </string-array>
+    <string-array name="colmi_gesture_sensitivity_entries">
+        <item>Low (walk-proof >=2.25g step, ignores arm swing)</item>
+        <item>Medium (firm >=2.00g step, balanced)</item>
+        <item>High (light >=1.80g step, desk use)</item>
+    </string-array>
+    <string-array name="colmi_gesture_sensitivity_values" translatable="false">
+        <item>low</item>
+        <item>medium</item>
+        <item>high</item>
+    </string-array>
+    <string-array name="colmi_gesture_action_entries">
+        <item>None (notify/log only)</item>
+        <item>Media: Play / Pause</item>
+        <item>Media: Next track</item>
+        <item>Media: Previous track</item>
+        <item>Custom broadcast Intent (Tasker / Home Assistant)</item>
+    </string-array>
+    <string-array name="colmi_gesture_action_values" translatable="false">
+        <item>none</item>
+        <item>media_play_pause</item>
+        <item>media_next</item>
+        <item>media_previous</item>
+        <item>custom_broadcast</item>
+    </string-array>
+</resources>

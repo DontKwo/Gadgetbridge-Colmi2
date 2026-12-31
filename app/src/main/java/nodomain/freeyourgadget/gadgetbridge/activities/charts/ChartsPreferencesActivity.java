@@ -1,0 +1,163 @@
+/*  Copyright (C) 2019-2024 José Rebelo, Petr Vaněk
+
+    This file is part of Gadgetbridge.
+
+    Gadgetbridge is free software: you can redistribute it and/or modify
+    it under the terms of the GNU Affero General Public License as published
+    by the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    Gadgetbridge is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU Affero General Public License for more details.
+
+    You should have received a copy of the GNU Affero General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>. */
+package nodomain.freeyourgadget.gadgetbridge.activities.charts;
+
+import android.content.Intent;
+import android.os.Bundle;
+import android.text.InputType;
+
+import androidx.preference.Preference;
+import androidx.preference.PreferenceCategory;
+import androidx.preference.PreferenceFragmentCompat;
+import androidx.preference.SwitchPreferenceCompat;
+
+import com.mobeta.android.dslv.DragSortListPreference;
+
+import nodomain.freeyourgadget.gadgetbridge.GBApplication;
+import nodomain.freeyourgadget.gadgetbridge.R;
+import nodomain.freeyourgadget.gadgetbridge.activities.AboutUserPreferencesActivity;
+import nodomain.freeyourgadget.gadgetbridge.activities.AbstractPreferenceFragment;
+import nodomain.freeyourgadget.gadgetbridge.activities.AbstractSettingsActivityV2;
+import nodomain.freeyourgadget.gadgetbridge.activities.HeartRateUtils;
+import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice;
+import nodomain.freeyourgadget.gadgetbridge.util.GBPrefs;
+
+public class ChartsPreferencesActivity extends AbstractSettingsActivityV2 {
+    private GBDevice device;
+
+    @Override
+    protected PreferenceFragmentCompat newFragment() {
+        return ChartsPreferencesFragment.newInstance(device);
+    }
+
+    @Override
+    protected void onCreate(final Bundle savedInstanceState) {
+        device = getIntent().getParcelableExtra(GBDevice.EXTRA_DEVICE);
+
+        super.onCreate(savedInstanceState);
+    }
+
+    public static class ChartsPreferencesFragment extends AbstractPreferenceFragment {
+        private GBDevice device;
+
+        static ChartsPreferencesFragment newInstance(final GBDevice device) {
+            final ChartsPreferencesFragment fragment = new ChartsPreferencesFragment();
+            fragment.setDevice(device);
+            return fragment;
+        }
+
+        private void setDevice(final GBDevice device) {
+            final Bundle args = getArguments() != null ? getArguments() : new Bundle();
+            args.putParcelable("device", device);
+            setArguments(args);
+        }
+
+        @Override
+        public void onCreatePreferences(final Bundle savedInstanceState, final String rootKey) {
+            final Bundle arguments = getArguments();
+            if (arguments != null) {
+                this.device = arguments.getParcelable(GBDevice.EXTRA_DEVICE);
+            }
+
+            setPreferencesFromResource(R.xml.charts_preferences, rootKey);
+
+            final PreferenceCategory deviceCategory = findPreference("pref_charts_device");
+            if (deviceCategory != null && device != null && device.getDeviceCoordinator().supportsCharts(device)) {
+                deviceCategory.setTitle(device.getAliasOrName());
+                deviceCategory.setVisible(true);
+                final DragSortListPreference chartsTabsPref = ChartsTabsPreference.create(requireContext(), device);
+                deviceCategory.addPreference(chartsTabsPref);
+                ChartsTabsPreference.setup(chartsTabsPref, device);
+            }
+
+            setInputTypeFor(GBPrefs.CHART_MAX_HEART_RATE, InputType.TYPE_CLASS_NUMBER);
+            setInputTypeFor(GBPrefs.CHART_MIN_HEART_RATE, InputType.TYPE_CLASS_NUMBER);
+            bindHeartRatePrefRefresh(GBPrefs.CHART_MAX_HEART_RATE);
+            bindHeartRatePrefRefresh(GBPrefs.CHART_MIN_HEART_RATE);
+            bindChartRefreshOnly(ColmiChartPrefs.PREF_CHART_LINE_STYLE);
+            bindChartRefreshOnly(ColmiChartPrefs.PREF_OVERLAY_REMEMBER);
+            bindChartRefreshOnly(ColmiChartPrefs.PREF_OVERLAY_DEFAULT);
+            bindAutoZoomBoundsVisibility();
+            setInputTypeFor("chart_sleep_lines_limit", InputType.TYPE_CLASS_NUMBER);
+            setInputTypeFor("chart_list_min_session_length", InputType.TYPE_CLASS_NUMBER);
+            setInputTypeFor("chart_list_max_idle_phase_length", InputType.TYPE_CLASS_NUMBER);
+            setInputTypeFor("chart_list_min_steps_per_minute", InputType.TYPE_CLASS_NUMBER);
+            setInputTypeFor("chart_list_min_steps_per_minute_for_run", InputType.TYPE_CLASS_NUMBER);
+
+            final Preference aboutUserPref = findPreference("pref_category_activity_personal");
+            if (aboutUserPref != null) {
+                aboutUserPref.setOnPreferenceClickListener(preference -> {
+                    final Intent enableIntent = new Intent(getActivity(), AboutUserPreferencesActivity.class);
+                    startActivity(enableIntent);
+                    return true;
+                });
+            }
+        }
+
+        private void bindAutoZoomBoundsVisibility() {
+            final SwitchPreferenceCompat autoZoomPref = findPreference(ColmiChartPrefs.PREF_CHART_AUTO_ZOOM_Y);
+            if (autoZoomPref == null) {
+                updateManualBoundsVisibility(false);
+                return;
+            }
+            updateManualBoundsVisibility(autoZoomPref.isChecked());
+            autoZoomPref.setOnPreferenceChangeListener((preference, newValue) -> {
+                final boolean enabled = Boolean.TRUE.equals(newValue);
+                updateManualBoundsVisibility(enabled);
+                androidx.localbroadcastmanager.content.LocalBroadcastManager.getInstance(requireContext())
+                        .sendBroadcast(new Intent(ChartsHost.REFRESH));
+                return true;
+            });
+        }
+
+        private void bindChartRefreshOnly(final String key) {
+            final Preference pref = findPreference(key);
+            if (pref == null) return;
+            pref.setOnPreferenceChangeListener((preference, newValue) -> {
+                requireView().post(() ->
+                        androidx.localbroadcastmanager.content.LocalBroadcastManager.getInstance(requireContext())
+                                .sendBroadcast(new Intent(ChartsHost.REFRESH)));
+                return true;
+            });
+        }
+
+        private void updateManualBoundsVisibility(final boolean autoZoomEnabled) {
+            final Preference minHr = findPreference(GBPrefs.CHART_MIN_HEART_RATE);
+            final Preference maxHr = findPreference(GBPrefs.CHART_MAX_HEART_RATE);
+            if (minHr != null) {
+                minHr.setVisible(!autoZoomEnabled);
+            }
+            if (maxHr != null) {
+                maxHr.setVisible(!autoZoomEnabled);
+            }
+        }
+
+        private void bindHeartRatePrefRefresh(final String key) {
+            final Preference pref = findPreference(key);
+            if (pref == null) {
+                return;
+            }
+            pref.setOnPreferenceChangeListener((preference, newValue) -> {
+                preference.getPreferenceManager().getSharedPreferences().edit()
+                        .putString(key, String.valueOf(newValue))
+                        .apply();
+                HeartRateUtils.getInstance().updateCachedHeartRatePreferences();
+                return true;
+            });
+        }
+    }
+}

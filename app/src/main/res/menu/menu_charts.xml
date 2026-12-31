@@ -1,0 +1,47 @@
+<menu xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    tools:context="nodomain.freeyourgadget.gadgetbridge.activities.charts.ActivityChartsActivity">
+    <item
+        android:id="@+id/charts_fetch_activity_data"
+        android:icon="@drawable/ic_refresh"
+        android:title="@string/controlcenter_fetch_activity_data"
+        app:iconTint="?attr/actionmenu_icon_color"
+        app:showAsAction="ifRoom" />
+    <item
+        android:id="@+id/charts_set_date"
+        android:icon="@drawable/ic_calendar_from"
+        android:title="@string/menuitem_calendar"
+        app:iconTint="?attr/actionmenu_icon_color"
+        app:showAsAction="ifRoom" />
+    <item
+        android:id="@+id/charts_health_ranges"
+        android:icon="@drawable/ic_info"
+        android:title="@string/colmi_health_ranges_menu"
+        app:iconTint="?attr/actionmenu_icon_color"
+        app:showAsAction="ifRoom" />
+    <item
+        android:id="@+id/charts_toggle_rate"
+        android:icon="@drawable/ic_sync_alt"
+        android:title="@string/colmi_chart_rate_toggle_on"
+        app:iconTint="?attr/actionmenu_icon_color"
+        app:showAsAction="ifRoom" />
+    <item
+        android:id="@+id/charts_overlay_metric"
+        android:icon="@drawable/ic_tune"
+        android:title="@string/colmi_chart_overlay_menu"
+        app:iconTint="?attr/actionmenu_icon_color"
+        app:showAsAction="never" />
+    <item
+        android:id="@+id/charts_health_analysis"
+        android:icon="@drawable/ic_health"
+        android:title="@string/colmi_analysis_title"
+        app:iconTint="?attr/actionmenu_icon_color"
+        app:showAsAction="never" />
+    <item
+        android:id="@+id/prefs_charts_menu"
+        android:icon="@drawable/ic_settings"
+        android:title="@string/pref_header_charts"
+        app:iconTint="?attr/actionmenu_icon_color"
+        app:showAsAction="ifRoom" />
+</menu>
